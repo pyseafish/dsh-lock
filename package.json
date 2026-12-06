@@ -1,0 +1,76 @@
+{
+  "name": "dsh-lock",
+  "version": "0.1.0",
+  "description": "Password lock for DeepSeek Harness: startup, per-workspace, per-session, idle and time-window locking with a blurred lock screen, remote-access policy and a settings page inside DSH / DSH 密码锁插件",
+  "license": "MIT",
+  "author": "pyseafish",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pyseafish/dsh-lock.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pyseafish/dsh-lock/issues"
+  },
+  "homepage": "https://github.com/pyseafish/dsh-lock#readme",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "lock",
+    "password",
+    "privacy",
+    "screen-lock"
+  ],
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "scripts/build-client.mjs",
+    "scripts/install-profile.ps1",
+    "docs",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "slots",
+        "locale",
+        "configForms"
+      ],
+      "immediately": true
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.0",
+    "@deepseek-ai/schemastery": "^3.18.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}

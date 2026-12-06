@@ -1,0 +1,214 @@
+# dsh-lock — architecture and implementation contract
+
+A DSH (DeepSeek Harness) plugin that locks the app behind a password.
+
+## 1. Requirements (from the user, m00001)
+
+1. Optional global startup password: opening DSH requires the password before the app can be used.
+2. Optionally no global password, but per-workspace and/or per-session passwords: entering such a workspace/session requires its password.
+3. A setting: may remote control be used while locked? If allowed, remote / dshgo / WeChat clawbot style clients may still reach the session while the local DSH is locked.
+4. Timed auto-lock: after N minutes of inactivity, and/or inside a configured daily time window.
+5. A configuration UI inside DSH Settings (a new section in the Settings sidebar).
+6. While locked the window is blurred and shows a password input.
+7. Publish to https://github.com/pyseafish/dsh-lock.git
+
+Known, documented limitation: enforcement is a client-side UX lock plus a best-effort Host gate. It does NOT encrypt the profile on disk and cannot stop in-process integrations (e.g. a WeChat clawbot running Host-side) that never go through the Remote gateway. README must say this plainly.
+
+## 2. Repo layout and file ownership
+
+```
+F:\dsh-lock\
+  package.json                 (Lead)
+  cordis.patch.yml             (Lead)
+  lib/index.js                 (host-core)   Host half: Config schema, settings sync, remote gate
+  lib/client.js                (generated)   Built single-file browser bundle, committed
+  src/client/prelude.js        (Lead)        require() of React/react-dom/primitives + shared helpers
+  src/client/lock-core.js      (client-ui)   DOM-free pure logic, exposed on globalThis.__DSH_LOCK_CORE__
+  src/client/lock-engine.js    (client-ui)   State machine: settings, lock reasons, timers, unlock
+  src/client/i18n.js           (settings-ui) LOCK_I18N = { en, zh } dictionary
+  src/client/lock-overlay.js   (settings-ui) React lock overlay (blur + password box)
+  src/client/settings-page.js  (settings-ui) React Settings section UI
+  src/client/index.js          (Lead)        apply(ctx), inject, slot registration, wiring
+  scripts/build-client.mjs     (Lead)        Concatenates src/client/*.js into lib/client.js
+  scripts/check.mjs            (Lead)        Static checks on the built bundle
+  scripts/install-profile.ps1  (host-core)   One-click installer for a DSH profile
+  test/*.mjs                   (tests-docs)   Node test suite (no external deps)
+  README.md, README.zh.md      (tests-docs)
+  docs/ARCHITECTURE.md         this file (Lead)
+```
+
+Everyone edits only their own files. If a shared file must change, message the Lead.
+
+## 3. Config schema (host Config in lib/index.js)
+
+All fields are `z.boolean()/z.number()/z.string()` marked `.volatile()` so they are editable at runtime, persisted in the profile `cordis.patch.yml` under the loader entry id `dsh-lock`, and delivered to the Host as live `{ get() }` refs.
+
+| field | type | default | meaning |
+|---|---|---|---|
+| enabled | boolean | true | master switch; false = plugin inert |
+| globalLock | boolean | false | require a password before the app can be used (startup lock) |
+| globalHash | string | '' | hex PBKDF2-SHA256 of the global password (empty = no password) |
+| globalSalt | string | '' | hex salt for globalHash |
+| workspaceLock | boolean | false | enable per-workspace passwords |
+| sessionLock | boolean | false | enable per-session passwords |
+| targets | string | '{}' | JSON object map of protected targets, see below |
+| autoLockMinutes | number | 0 | lock after N minutes without input; 0 = off |
+| scheduleEnabled | boolean | false | enable the daily lock window |
+| scheduleStart | string | '22:00' | window start, local time HH:MM |
+| scheduleEnd | string | '07:00' | window end, local time HH:MM (may wrap past midnight) |
+| allowRemoteWhileLocked | boolean | true | allow remote/dshgo/clawbot access while locked |
+| blurRadius | number | 18 | blur strength in px for the lock overlay |
+| hideContentWhileLocked | boolean | false | true = opaque lid instead of a translucent blur |
+| lockState | string | '{}' | written by the client so the Host can gate remote access: {locked, at, clientId, reason, scope, targetId} |
+
+`targets` shape (JSON string; keys are `workspace:<id>` / `session:<id>`):
+
+```json
+{
+  "workspace:ws_abc": { "kind": "workspace", "id": "ws_abc", "label": "my project",
+                        "salt": "<hex>", "hash": "<hex>", "iterations": 210000, "createdAt": 1730000000000 },
+  "session:sess_123": { "kind": "session", "id": "sess_123", "label": "release work",
+                        "salt": "<hex>", "hash": "<hex>", "iterations": 210000, "createdAt": 1730000000000 }
+}
+```
+
+Password hashing (client only, WebCrypto): PBKDF2-SHA256, 210000 iterations, 16-byte random salt, output 32 bytes, hex encoded. Plaintext is never stored or sent to the Host. Empty `hash` means 'no password set for this target'.
+
+## 4. Client bundle contract
+
+`lib/client.js` is generated by `node scripts/build-client.mjs` from the `src/client/*.js` files in this order: prelude, lock-core, lock-engine, lock-overlay, settings-page, index. The generated file is a single `window.__ModuleLoader__.load({ id: 'dsh-lock', factory: (require) => { ... } })` call; all source files share one closure scope, so top-level declarations are visible across files. Do not use `import`/`export` in `src/client/*.js`.
+
+Available inside the closure: `React`, `ReactDOM`, `h` (React.createElement), `primitives` (maybe undefined, resolve defensively), and `require` for other Host modules. Keep all UI styling self-contained with a single injected `<style>` element and `--dsw-*` CSS custom properties where they exist (fallback values are mandatory, e.g. `var(--dsw-color-bg, #111)`).
+
+`src/client/index.js` exports:
+
+```js
+const NS = 'dsh-lock';
+const inject = ['slots', 'locale', 'configForms'];
+function apply(ctx) {
+  // 1. form = ctx.configForms.get('dsh-lock')
+  // 2. engine = new LockEngine(ctx, form)
+  // 3. ctx.effect(() => engine.start(), () => engine.dispose())
+  // 4. ctx.effect(() => mountLockOverlay(engine))          // appends its own container + React root
+  // 5. ctx.effect(() => ctx.locale.register(NS, { en, zh }))
+  // 6. ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+  //      name: 'settings.section', id: 'lock', order: 90, label: () => ctx.locale.bind(NS)('nav'),
+  //      locale: NS, inject: () => ({ engine }), }, LockSettingsSection)));
+}
+```
+
+`module.exports = { apply, inject, NS }` is produced by the build footer.
+
+### 4.1 LockEngine (src/client/lock-engine.js) — exact API other files may rely on
+
+```js
+class LockEngine {
+  constructor(ctx, form)
+  async start()                     // subscribe to form, load snapshot, arm timers, resolve active target
+  dispose()
+  subscribe(fn)                     // returns unsubscribe; fn() called on every state change
+  getState()                        // { ready, settings, targets, locked, scope, targetId, reason, error, remote, remoteBypass }
+  // locked: boolean; scope: 'global' | 'target' | null; targetId: string | null;
+  // reason: 'startup' | 'idle' | 'schedule' | 'manual' | 'target' | null;
+  // remote: boolean - this browser looks like a remote client;
+  // remoteBypass: boolean - remote && settings.allowRemoteWhileLocked (lock disabled here).
+  lockNow(reason)                   // force lock; uses global if configured, else active protected target
+  async tryUnlock(password)         // -> { ok: true } | { ok: false, error: 'wrong-password' | 'no-password' };
+  //   on success if scope === 'target' remembers that target as unlocked until the user leaves it
+  async hashPassword(password)      // -> { salt, hash, iterations } (shared with settings page)
+  async setGlobalPassword(password) // '' clears; writes globalSalt/globalHash
+  async verifyGlobalPassword(pw)
+  async setTargetPassword(kind, id, label, password) // '' removes the target; writes targets JSON
+  removeTarget(kind, id)
+  async setField(field, value)      // thin wrapper over form.set, returns boolean
+  getActiveTarget()                 // -> { kind: 'workspace'|'session', id, label } | null
+  onActivity()                      // internal idle tracking entry point (exposed for tests/overlay)
+}
+```
+
+State machine rules:
+
+* No password configured (global hash empty, no protected active target) => never lock, `locked` stays false.
+* `remoteBypass` true => never lock (requirement 3, the 'allowed' case).
+* Lock triggers: startup with globalLock+hash; idle timeout (autoLockMinutes > 0); entering the schedule window; `lockNow`; entering a protected workspace/session.
+* Idle timer: activity = pointerdown/pointermove (throttled)/keydown/wheel/touchstart on window, plus engine.onActivity(); checked every 5 s; when idle >= minutes*60000 lock (global if a global password exists, else the active protected target).
+* Schedule window: checked every 15 s; a lock happens on transition into the window (and at startup if already inside). Leaving the window does NOT auto-unlock; the user may stay unlocked until the next transition.
+* Target lock: when the active workspace/session becomes a protected target that is not in the in-memory unlocked set, lock with scope 'target'. When the user navigates away from that target it is removed from the unlocked set, so returning requires the password again.
+* Successful unlock sets `locked: false` and writes `lockState` (see 4.4). A failed attempt keeps it locked and bumps a failure counter (>=3 failures => 1.5 s disable of the input, shown as text).
+* Wrong password must be compared in constant time over the hex digest.
+* All timers are cleared in dispose(); no globals leaked besides the overlay container.
+
+Active target resolution (best effort, must never throw): prefer client services for sessions/workspaces if discoverable via `ctx.get('...')`; fall back to `globalThis.location` (hash/path query) and finally to `null`, in which case per-workspace/per-session locking only works through manual `lockNow`. `client-ui` owns this research: inspect `C:\Users\Admin\AppData\Local\Programs\DeepSeek Harness\resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-client-ui-session*`, `dsh-client-ui-workspace*`, `dsh-client-layout*` for the service names and shapes and write the finding into this file's section 4.5.
+
+### 4.2 Lock overlay (src/client/lock-overlay.js)
+
+`function mountLockOverlay(engine)` returns an unmount function. It creates one container div appended to `document.body` (id `dsh-lock-overlay-root`), one `<style>` element (id `dsh-lock-styles`) with all plugin CSS, and one React root rendered from `engine` state via `engine.subscribe` + `useSyncExternalStore` (fallback: useEffect+useState).
+
+Behaviour: fixed inset 0, z-index 2147483000, background dim + `backdrop-filter: blur(blurRadius px)` (plus `-webkit-` prefix); when `hideContentWhileLocked`, an opaque `var(--dsw-color-bg)` layer instead. Centered card: lock icon (inline SVG), title ('DSH 已锁定' / 'DSH is locked'), subtitle with the reason and target label, password input (type=password, autofocus, Enter submits), unlock button, error text, a hint when no password is configured ('未设置密码，请在设置中配置' — but do not lock at all in that case), and (only when a global password exists and scope is target) nothing else. `pointer-events` on the overlay must block the app behind; when locked, capture-phase `keydown` listener stops events from reaching the app except within the overlay.
+
+While unlocked the container must render `null` (no DOM cost) but the React root may stay mounted.
+
+### 4.3 Settings page (src/client/settings-page.js)
+
+React component `LockSettingsSection({ engine })` registered as a Settings sidebar section (`id: 'lock'`, order 90). Render a page that matches the native Settings look: a title row, then grouped cards. Groups and controls:
+
+1. Master: `启用密码锁 / Enable password lock` switch (`enabled`).
+2. Global password: `globalLock` switch; if set and no hash: password + confirm inputs and a `设置密码 / Set password` button; if a hash exists: `更改密码 / Change password` (two inputs + save) and `移除密码 / Remove password`; plus `立即锁定 / Lock now` button.
+3. Workspace and session passwords: `workspaceLock` and `sessionLock` switches; a button `为当前工作区设置密码` / `为当前会话设置密码` that uses `engine.getActiveTarget()` (disabled with a hint when there is no active target); a table of configured targets (label, kind, id, a `移除` button). Setting/removing a password asks for the password in a small inline form (two inputs).
+4. Auto-lock: `autoLockMinutes` number input (0 = off) with a hint in minutes; `scheduleEnabled` switch; `scheduleStart` and `scheduleEnd` time inputs (`type=time`).
+5. Remote: `allowRemoteWhileLocked` switch with a hint explaining that turning it off also locks remote web clients (remote/dshgo) and denies non-owner Remote API calls while locked, but cannot stop Host-side in-process integrations.
+6. Appearance: `blurRadius` range input 0–40 with live preview value; `hideContentWhileLocked` switch.
+
+Every control must read from `engine.getState().settings` and write through `engine.setField(...)` / password methods, then re-render on engine notifications. Show a disabled notice while the config form is not ready (`state.ready === false`) or `form.writable === false`. Include an honest one-line footer: this is a screen lock, not disk encryption; password hashes are stored in the DSH profile config.
+
+### 4.4 lockState sync to the Host
+
+On every `locked` change the engine writes `lockState` = JSON.stringify({ locked, at: Date.now(), clientId, reason, scope, targetId }) via `form.set('lockState', ...)` (fire-and-forget, ignore failures). `clientId` is a random id per page load. This is what the Host gate reads; keep writes rare (state changes only).
+
+### 4.5 Active workspace/session on the client
+
+(client-ui fills this in after investigating the client packages: exact service names, getters, and the subscription API. Until then the fallback in 4.1 applies.)
+
+## 5. Host half (lib/index.js)
+
+* `export const Config = z.object({...})` with every field `.volatile()` (see section 3) and matching defaults.
+* `export const name = 'dsh-lock'` (optional). `export function apply(ctx, rawConfig)`:
+  * Unwrap volatile refs: `const get = (k, d) => { const r = rawConfig?.[k]; const v = r && typeof r.get === 'function' ? r.get() : r; return v === undefined ? d : v; }`.
+  * Read `enabled`, `allowRemoteWhileLocked`, `lockState` through `get` on every decision (never cache).
+  * Optional child scope: `ctx.inject(['remoteAccess'], (ctx) => { ... })` and there wrap `ctx.remoteAccess.decide` with an instance-level function so non-owner requests are denied while locked and remote is disallowed: `{ kind: 'deny', reason: 'dsh-lock: locked' }`; call the original for all other cases; call `ctx.remoteAccess.invalidate()` on lock-state transitions (watch via a small polling interval of 1 s comparing the parsed lockState string, cleared with `ctx.effect` disposal). Must never throw when the service or methods are missing (try/catch, feature-detect).
+  * Keep a tiny host-side status object and log at most one info line on install, nothing on every decision.
+* No filesystem access, no network, no plaintext password handling on the Host.
+
+Remote policy matrix (document in README):
+
+| local state | allowRemoteWhileLocked | remote web/dshgo client | non-owner Remote API |
+|---|---|---|---|
+| unlocked | any | full access | allowed |
+| locked | true | full access (lock overlay suppressed on remote clients) | allowed |
+| locked | false | sees the lock overlay, needs the password | denied |
+
+## 6. i18n keys (both en and zh must exist)
+
+`nav` (Settings sidebar label), `title`, `subtitle`, plus: `enabled`, `globalTitle`, `globalHint`, `globalSet`, `globalChange`, `globalRemove`, `globalNone`, `lockNow`, `password`, `confirm`, `save`, `cancel`, `wrongPassword`, `unlock`, `lockedTitle`, `lockedGlobal`, `lockedTarget`, `lockedIdle`, `lockedSchedule`, `lockedStartup`, `lockedManual`, `lockedNoPassword`, `targetsTitle`, `targetsWorkspace`, `targetsSession`, `targetsEmpty`, `setForCurrentWorkspace`, `setForCurrentSession`, `noActiveTarget`, `remove`, `autoLock`, `autoLockHint`, `schedule`, `scheduleStart`, `scheduleEnd`, `remote`, `remoteHint`, `appearance`, `blur`, `hideContent`, `footer`, `notReady`, `readOnly`, `attemptsLeft`. Use `t = ctx.locale.bind(NS)`.
+
+## 7. Build, test, verify
+
+* `node scripts/build-client.mjs` -> regenerates `lib/client.js`; must end with a `node --check`-style syntax validation and a size report.
+* `node scripts/check.mjs` -> asserts the bundle registers id `dsh-lock`, exports apply/inject, contains no `import` statements, no `console.log`, no `TODO`.
+* `node --test test/` -> unit tests for lock-core (hash/verify, time-window math incl. wrap-around, target parsing, lockState JSON) and static bundle checks.
+* Host smoke test: create a scratch profile, install the plugin bundle, then `dsh --profile <name> --dump-config` must print the `dsh-lock` entry without errors. Boot `dsh web` on a spare port for a runtime check when practical.
+* Manual UI check: install in the desktop profile with `scripts/install-profile.ps1 -Restart`, then confirm the Settings > 密码锁 page renders and the overlay locks/unlocks.
+
+## 8. Conventions
+
+* Plain Node >=22 JS, no build toolchain, no runtime dependencies beyond the Host-provided modules.
+* `src/client/*.js` files are concatenated: no `import`/`export`, no top-level `await`, no name collisions, use `const`/`function` declarations only.
+* Wrap every external service access in feature detection; a missing service must degrade gracefully, never break the DSH page (one throw kills the whole client).
+* Never log passwords, hashes or salts.
+* Style with `--dsw-*` tokens plus fallbacks; dark mode is the default target, light must not be broken.
+
+## 9. Open questions
+
+* Exact client API for the active workspace/session (client-ui research; section 4.5).
+* Whether wrapping `remoteAccess.decide` is enough to deny remote owner peers (host-core research: inspect Peer/principal shape for network transports; still ship the best-effort gate).
+* Whether the desktop Profile allows a third-party plugin to register a Settings section (it should: ui-settings-models does exactly this).

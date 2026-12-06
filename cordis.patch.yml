@@ -1,0 +1,9 @@
+# dsh-lock bundle patch: inserts the lock plugin row.
+#
+# The row id doubles as the settings namespace, so the client settings page
+# reads and writes this plugin's Config through ctx.configForms.get('dsh-lock')
+# and the Host persists user changes in the profile's cordis.patch.yml under
+# the same id.
+- insert:
+    - id: dsh-lock
+      name: 'dsh-lock'
