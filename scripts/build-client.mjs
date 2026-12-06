@@ -6,7 +6,7 @@
 // factory function. Sources share a single scope: no import/export, no top-level
 // await, no duplicate top-level names.
 
-import { readFileSync, writeFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,6 +62,7 @@ for (const rel of SOURCES) {
 }
 
 const bundle = HEADER + "\n" + parts.join("\n") + FOOTER;
+mkdirSync(join(root, "lib"), { recursive: true });
 writeFileSync(join(root, "lib/client.js"), bundle, "utf8");
 
 try {

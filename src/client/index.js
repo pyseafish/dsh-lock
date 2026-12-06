@@ -1,8 +1,26 @@
 // dsh-lock browser entry (source: src/client/index.js)
 // Registers the Settings section, mounts the lock overlay and starts the engine.
+//
+// The overlay is mounted before anything else so a configured startup password
+// covers the app as early as the client plugin can run. Session/Workspace
+// services (ctx.sessions, ctx.workspaces) are attached through a child fiber so
+// the lock does not delay itself waiting for them.
 
 const LOCK_ENTRY_ID = "dsh-lock";
 const inject = ["slots", "locale", "configForms"];
+
+function lockAttachTargetServices(ctx, engine) {
+  try {
+    ctx.inject(["sessions", "workspaces"], (scope) => {
+      const sessions = scope.get("sessions");
+      const workspaces = scope.get("workspaces");
+      engine.attachTargetServices({ sessions, workspaces });
+      return () => engine.detachTargetServices();
+    });
+  } catch (error) {
+    console.warn("[dsh-lock] session services unavailable, per-target lock falls back to manual:", error);
+  }
+}
 
 function apply(ctx) {
   let form;
@@ -15,12 +33,15 @@ function apply(ctx) {
 
   const engine = new LockEngine(ctx, form);
 
+  // Mount the overlay first: it renders nothing until the engine reports a lock.
+  ctx.effect(() => mountLockOverlay(engine), LOCK_ENTRY_ID + ":overlay");
+
   ctx.effect(() => {
     engine.start();
     return () => engine.dispose();
   }, LOCK_ENTRY_ID + ":engine");
 
-  ctx.effect(() => mountLockOverlay(engine), LOCK_ENTRY_ID + ":overlay");
+  lockAttachTargetServices(ctx, engine);
 
   try {
     ctx.effect(() => ctx.locale.register(LOCK_NS, LOCK_I18N), LOCK_ENTRY_ID + ":locale");

@@ -1,0 +1,520 @@
+// dsh-lock lock overlay (source: src/client/lock-overlay.js)
+// A fixed, full-screen React overlay rendered into a body child. The overlay is
+// mounted once by index.js and renders null while the app is unlocked.
+
+const LOCK_OVERLAY_CSS = [
+  "#dsh-lock-overlay-root{position:fixed;inset:0;z-index:" + String(LOCK_Z_INDEX) + ";pointer-events:auto;display:block;",
+  "  font-family:inherit;color:var(--dsw-alias-label-primary,inherit);-webkit-font-smoothing:antialiased}",
+  "#dsh-lock-overlay-root *{box-sizing:border-box}",
+  ".dsh-lock-dim{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1,rgba(0,0,0,.3));}",
+  ".dsh-lock-dim.dsh-lock-dim-opaque{background:var(--dsw-alias-bg-layer-2,#1b1b1e);}",
+  ".dsh-lock-stage{position:relative;display:flex;align-items:center;justify-content:center;",
+  "  width:100%;height:100%;padding:24px;overflow:auto}",
+  ".dsh-lock-card{width:100%;max-width:380px;padding:28px 24px 24px;text-align:center;",
+  "  background:var(--dsw-alias-bg-layer-2,#202024);",
+  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28));",
+  "  border-radius:var(--dsw-radius-panel,16px);",
+  "  box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.32));}",
+  ".dsh-lock-icon{width:44px;height:44px;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;",
+  "  border-radius:50%;background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));",
+  "  color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
+  ".dsh-lock-icon svg{display:block}",
+  ".dsh-lock-title{margin:0;font-size:18px;line-height:26px;font-weight:600;letter-spacing:-.01em}",
+  ".dsh-lock-reason{margin:8px 0 0;font-size:13px;line-height:20px;",
+  "  color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere}",
+  ".dsh-lock-target{margin:4px 0 0;font-size:12px;line-height:18px;",
+  "  color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere}",
+  ".dsh-lock-form{margin:20px 0 0;display:flex;flex-direction:column;gap:10px}",
+  ".dsh-lock-input{width:100%;height:40px;padding:0 12px;font-size:14px;line-height:22px;",
+  "  color:var(--dsw-alias-label-primary,inherit);background:transparent;",
+  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.42));",
+  "  border-radius:var(--dsw-radius-md,12px);outline:none;font-family:inherit}",
+  ".dsh-lock-input:focus{border-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6);",
+  "  box-shadow:0 0 0 3px rgba(65,118,230,.22)}",
+  ".dsh-lock-input:disabled{opacity:.6}",
+  ".dsh-lock-error{margin:0;font-size:12px;line-height:18px;text-align:left;",
+  "  color:var(--dsw-alias-state-error-primary,#e5484d)}",
+  ".dsh-lock-attempts{margin:0;font-size:12px;line-height:18px;text-align:left;",
+  "  color:var(--dsw-alias-label-secondary,inherit)}",
+  ".dsh-lock-submit{height:40px;border:0;border-radius:var(--dsw-radius-md,12px);cursor:pointer;",
+  "  font-size:14px;line-height:22px;font-weight:500;font-family:inherit;",
+  "  color:#ffffff;background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
+  ".dsh-lock-submit:hover:not(:disabled){filter:brightness(1.08)}",
+  ".dsh-lock-submit:disabled{opacity:.5;cursor:default;filter:none}",
+  ".dsh-lock-remote{margin:14px 0 0;padding-top:12px;font-size:12px;line-height:18px;text-align:left;",
+  "  color:var(--dsw-alias-label-secondary,inherit);",
+  "  border-top:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.24))}",
+  ".dsh-lock-shake{animation:dsh-lock-shake .32s ease-in-out}",
+  "@keyframes dsh-lock-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}",
+  "  40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}",
+  "@media (prefers-reduced-motion:reduce){.dsh-lock-shake{animation:none}}",
+  "html.dsh-lock-locked #root,body.dsh-lock-locked #root,html.dsh-lock-locked #app,body.dsh-lock-locked #app{",
+  "  filter:blur(var(--dsh-lock-blur,18px));pointer-events:none;user-select:none}",
+  "body.dsh-lock-locked.dsh-lock-hide #root,body.dsh-lock-locked.dsh-lock-hide #app{filter:none}",
+  "body.dsh-lock-locked{overflow:hidden}",
+].join("\n");
+
+function lockOverlayUseStateSync(engine) {
+  const subscribe = React.useCallback(function (onChange) {
+    let unsubscribe = null;
+    try {
+      if (engine && typeof engine.subscribe === "function") unsubscribe = engine.subscribe(onChange);
+    } catch (error) {
+      unsubscribe = null;
+    }
+    return function () {
+      try {
+        if (typeof unsubscribe === "function") unsubscribe();
+      } catch (error) {
+        // ignore
+      }
+    };
+  }, [engine]);
+  const getSnapshot = React.useCallback(function () {
+    return lockStableState(engine);
+  }, [engine]);
+  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+function lockOverlayUseStateLegacy(engine) {
+  const initial = React.useState(function () {
+    return lockStableState(engine);
+  });
+  const state = initial[0];
+  const setState = initial[1];
+  React.useEffect(function () {
+    let unsubscribe = null;
+    try {
+      if (engine && typeof engine.subscribe === "function") {
+        unsubscribe = engine.subscribe(function () {
+          setState(lockStableState(engine));
+        });
+      }
+    } catch (error) {
+      unsubscribe = null;
+    }
+    setState(lockStableState(engine));
+    return function () {
+      try {
+        if (typeof unsubscribe === "function") unsubscribe();
+      } catch (error) {
+        // ignore
+      }
+    };
+  }, [engine, setState]);
+  return state;
+}
+
+const lockOverlayUseEngineState =
+  typeof React.useSyncExternalStore === "function" ? lockOverlayUseStateSync : lockOverlayUseStateLegacy;
+
+function lockOverlayEventHits(event, root) {
+  if (!root) return false;
+  try {
+    if (event && typeof event.composedPath === "function") {
+      const path = event.composedPath();
+      for (let i = 0; i < path.length; i += 1) if (path[i] === root) return true;
+    }
+  } catch (error) {
+    // fall back to the target check
+  }
+  const target = event ? event.target : null;
+  try {
+    return !!(target && (target === root || (typeof root.contains === "function" && root.contains(target))));
+  } catch (error) {
+    return false;
+  }
+}
+
+function LockOverlayView(props) {
+  const engine = props && props.engine ? props.engine : null;
+  const state = lockOverlayUseEngineState(engine);
+  const settings = lockReadSettings(state);
+  const blurRadius = lockClamp(lockNum(settings.blurRadius, 18), 0, 60);
+  const hideContent = lockBool(settings.hideContentWhileLocked, false);
+  const locked = !!(state && state.locked === true && state.remoteBypass !== true);
+  const scope = state ? state.scope : null;
+  const reason = state ? state.reason : null;
+  const targetId = state ? state.targetId : null;
+
+  const passwordState = React.useState("");
+  const password = passwordState[0];
+  const setPassword = passwordState[1];
+  const busyState = React.useState(false);
+  const busy = busyState[0];
+  const setBusy = busyState[1];
+  const errorState = React.useState("");
+  const errorKey = errorState[0];
+  const setErrorKey = errorState[1];
+  const failureState = React.useState(0);
+  const failures = failureState[0];
+  const setFailures = failureState[1];
+  const cooldownState = React.useState(0);
+  const cooldownUntil = cooldownState[0];
+  const setCooldownUntil = cooldownState[1];
+  const tickState = React.useReducer(function (count) { return count + 1; }, 0);
+  const forceTick = tickState[1];
+
+  const inputRef = React.useRef(null);
+  const passwordRef = React.useRef("");
+  const busyRef = React.useRef(false);
+  const failuresRef = React.useRef(0);
+
+  const cooling = Date.now() < cooldownUntil;
+
+  function focusInput() {
+    try {
+      if (inputRef.current && typeof inputRef.current.focus === "function") inputRef.current.focus();
+    } catch (error) {
+      // ignore
+    }
+  }
+
+  function resetAttempts() {
+    failuresRef.current = 0;
+    setFailures(0);
+    setCooldownUntil(0);
+  }
+
+  function submitNow() {
+    try {
+      if (!locked || busyRef.current) return;
+      if (Date.now() < cooldownUntil) return;
+      const candidate = passwordRef.current;
+      if (!candidate) {
+        focusInput();
+        return;
+      }
+      if (!engine || typeof engine.tryUnlock !== "function") {
+        setErrorKey("wrongPassword");
+        return;
+      }
+      busyRef.current = true;
+      setBusy(true);
+      setErrorKey("");
+      let promise;
+      try {
+        promise = engine.tryUnlock(candidate);
+      } catch (error) {
+        busyRef.current = false;
+        setBusy(false);
+        setErrorKey("wrongPassword");
+        return;
+      }
+      Promise.resolve(promise).then(function (result) {
+        busyRef.current = false;
+        setBusy(false);
+        if (result && result.ok === true) {
+          passwordRef.current = "";
+          setPassword("");
+          setErrorKey("");
+          resetAttempts();
+          return;
+        }
+        const code = result ? result.error : "";
+        passwordRef.current = "";
+        setPassword("");
+        if (code === "no-password") {
+          setErrorKey("lockedNoPassword");
+          return;
+        }
+        const nextFailures = failuresRef.current + 1;
+        failuresRef.current = nextFailures;
+        setFailures(nextFailures);
+        if (nextFailures >= 3) {
+          failuresRef.current = 0;
+          setFailures(3);
+          setCooldownUntil(Date.now() + 1500);
+          setErrorKey("cooldown");
+        } else {
+          setErrorKey("wrongPassword");
+        }
+        focusInput();
+      }, function () {
+        busyRef.current = false;
+        setBusy(false);
+        setErrorKey("wrongPassword");
+      });
+    } catch (error) {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function handleSubmit(event) {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    submitNow();
+  }
+
+  function handlePasswordChange(event) {
+    const value = event && event.target ? String(event.target.value) : "";
+    passwordRef.current = value;
+    setPassword(value);
+  }
+
+  React.useEffect(function () {
+    if (!locked) {
+      passwordRef.current = "";
+      setPassword("");
+      setErrorKey("");
+      resetAttempts();
+      return;
+    }
+    const timer = setTimeout(focusInput, 30);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [locked]);
+
+  React.useEffect(function () {
+    if (!cooling) return undefined;
+    const remaining = Math.max(0, cooldownUntil - Date.now());
+    const timer = setTimeout(forceTick, remaining + 20);
+    return function () {
+      clearTimeout(timer);
+    };
+  }, [cooling, cooldownUntil, forceTick]);
+
+  React.useEffect(function () {
+    try {
+      const html = document.documentElement;
+      const body = document.body;
+      if (!locked) {
+        if (html) {
+          html.classList.remove("dsh-lock-locked");
+          html.classList.remove("dsh-lock-hide");
+          html.style.removeProperty("--dsh-lock-blur");
+        }
+        if (body) {
+          body.classList.remove("dsh-lock-locked");
+          body.classList.remove("dsh-lock-hide");
+        }
+        return undefined;
+      }
+      if (html) {
+        html.classList.add("dsh-lock-locked");
+        html.style.setProperty("--dsh-lock-blur", blurRadius + "px");
+        if (hideContent) html.classList.add("dsh-lock-hide");
+      }
+      if (body) {
+        body.classList.add("dsh-lock-locked");
+        if (hideContent) body.classList.add("dsh-lock-hide");
+      }
+      return function () {
+        try {
+          if (html) {
+            html.classList.remove("dsh-lock-locked");
+            html.classList.remove("dsh-lock-hide");
+            html.style.removeProperty("--dsh-lock-blur");
+          }
+          if (body) {
+            body.classList.remove("dsh-lock-locked");
+            body.classList.remove("dsh-lock-hide");
+          }
+        } catch (error) {
+          // ignore
+        }
+      };
+    } catch (error) {
+      return undefined;
+    }
+  }, [locked, blurRadius, hideContent]);
+
+  React.useEffect(function () {
+    if (!locked) return undefined;
+    function onKeyDown(event) {
+      try {
+        const root = document.getElementById("dsh-lock-overlay-root");
+        if (lockOverlayEventHits(event, root)) return;
+        if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+        if (event && (event.key === "Enter" || event.key === " " || event.key === "Spacebar")) {
+          if (typeof event.preventDefault === "function") event.preventDefault();
+        }
+      } catch (error) {
+        // never let a key handler throw
+      }
+    }
+    try {
+      window.addEventListener("keydown", onKeyDown, true);
+    } catch (error) {
+      return undefined;
+    }
+    return function () {
+      try {
+        window.removeEventListener("keydown", onKeyDown, true);
+      } catch (error) {
+        // ignore
+      }
+    };
+  }, [locked]);
+
+  if (!locked) return null;
+
+  const targets = lockTargetList(state);
+  const target = lockFindTarget(targets, targetId);
+  const kindText = target
+    ? lockI18nT(target.kind === "workspace" ? "targetKindWorkspace" : "targetKindSession")
+    : lockI18nT("targetKindWorkspace");
+  let reasonText = lockI18nT("lockedGlobal");
+  if (reason === "target" || (scope === "target" && reason !== "manual")) {
+    reasonText = lockI18nT("lockedTarget", { kind: kindText });
+  } else if (reason === "idle") {
+    reasonText = lockI18nT("lockedIdle");
+  } else if (reason === "schedule") {
+    reasonText = lockI18nT("lockedSchedule");
+  } else if (reason === "startup") {
+    reasonText = lockI18nT("lockedStartup");
+  } else if (reason === "manual") {
+    reasonText = lockI18nT("lockedManual");
+  } else if (scope === "global") {
+    reasonText = lockI18nT("lockedGlobal");
+  }
+  if (state && state.error === "wrong-password" && !errorKey) reasonText = reasonText;
+
+  const errorText = errorKey ? lockI18nT(errorKey) : "";
+  const attempts = failures > 0 && failures < 3 ? 3 - failures : 0;
+  const remoteHint = !!(state && state.remote === true) || detectRemoteClient();
+  const targetLabel = target ? target.label : targetId ? String(targetId) : "";
+
+  const dimStyle = hideContent
+    ? { background: "var(--dsw-alias-bg-layer-2,#1b1b1e)" }
+    : {
+        background: "var(--dsw-alias-bg-mask-1,rgba(0,0,0,.3))",
+        backdropFilter: "blur(" + blurRadius + "px)",
+        WebkitBackdropFilter: "blur(" + blurRadius + "px)",
+      };
+
+  return h(
+    "div",
+    {
+      className: "dsh-lock-overlay",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-labelledby": "dsh-lock-title",
+    },
+    h("div", { className: "dsh-lock-dim" + (hideContent ? " dsh-lock-dim-opaque" : ""), style: dimStyle, "aria-hidden": "true" }),
+    h(
+      "div",
+      { className: "dsh-lock-stage" },
+      h(
+        "div",
+        { className: "dsh-lock-card" + (errorKey ? " dsh-lock-shake" : "") },
+        h(
+          "div",
+          { className: "dsh-lock-icon", "aria-hidden": "true" },
+          h(
+            "svg",
+            { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+            h("rect", { x: 4, y: 10, width: 16, height: 10, rx: 2 }),
+            h("path", { d: "M8 10V7a4 4 0 0 1 8 0v3" }),
+          ),
+        ),
+        h("h2", { className: "dsh-lock-title", id: "dsh-lock-title" }, lockI18nT("lockedTitle")),
+        h("p", { className: "dsh-lock-reason" }, reasonText),
+        targetLabel ? h("p", { className: "dsh-lock-target" }, lockI18nT("targetPrefix") + targetLabel) : null,
+        h(
+          "form",
+          { className: "dsh-lock-form", onSubmit: handleSubmit, noValidate: true },
+          h("input", {
+            ref: inputRef,
+            className: "dsh-lock-input",
+            type: "password",
+            autoComplete: "current-password",
+            autoFocus: true,
+            placeholder: lockI18nT("passwordPlaceholder"),
+            "aria-label": lockI18nT("password"),
+            value: password,
+            disabled: busy || cooling,
+            maxLength: 256,
+            onChange: handlePasswordChange,
+          }),
+          errorKey ? h("p", { className: "dsh-lock-error", role: "alert" }, errorText) : null,
+          attempts > 0 ? h("p", { className: "dsh-lock-attempts" }, lockI18nT("attemptsLeft", { count: attempts })) : null,
+          h(
+            "button",
+            { className: "dsh-lock-submit", type: "submit", disabled: busy || cooling },
+            busy ? lockI18nT("verifying") : lockI18nT("unlock"),
+          ),
+        ),
+        remoteHint ? h("p", { className: "dsh-lock-remote" }, lockI18nT("remoteClientHint")) : null,
+      ),
+    ),
+  );
+}
+
+function lockOverlayCreateRoot(container) {
+  try {
+    if (typeof lockCreateRoot === "function") return lockCreateRoot(container);
+  } catch (error) {
+    // fall through to the legacy renderer
+  }
+  try {
+    if (ReactDOM && typeof ReactDOM.createRoot === "function") return ReactDOM.createRoot(container);
+  } catch (error) {
+    // fall through to the legacy renderer
+  }
+  return {
+    render: function (element) {
+      try {
+        if (ReactDOM && typeof ReactDOM.render === "function") ReactDOM.render(element, container);
+      } catch (error) {
+        // ignore
+      }
+    },
+    unmount: function () {
+      try {
+        if (ReactDOM && typeof ReactDOM.unmountComponentAtNode === "function") ReactDOM.unmountComponentAtNode(container);
+      } catch (error) {
+        // ignore
+      }
+    },
+  };
+}
+
+function mountLockOverlay(engine) {
+  let container = null;
+  let root = null;
+  try {
+    if (typeof document === "undefined" || !document.body) return function () {};
+    lockAppendStyles(LOCK_OVERLAY_CSS);
+    container = document.getElementById("dsh-lock-overlay-root");
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "dsh-lock-overlay-root";
+      document.body.appendChild(container);
+    }
+    root = lockOverlayCreateRoot(container);
+    root.render(h(LockOverlayView, { engine: engine }));
+  } catch (error) {
+    return function () {};
+  }
+  return function unmountLockOverlay() {
+    try {
+      if (root && typeof root.unmount === "function") root.unmount();
+    } catch (error) {
+      // ignore
+    }
+    try {
+      if (container && container.parentNode) container.parentNode.removeChild(container);
+    } catch (error) {
+      // ignore
+    }
+    try {
+      const body = document.body;
+      if (body) {
+        body.classList.remove("dsh-lock-locked");
+        body.classList.remove("dsh-lock-hide");
+      }
+      const html = document.documentElement;
+      if (html) {
+        html.classList.remove("dsh-lock-locked");
+        html.classList.remove("dsh-lock-hide");
+        html.style.removeProperty("--dsh-lock-blur");
+      }
+    } catch (error) {
+      // ignore
+    }
+    root = null;
+    container = null;
+  };
+}

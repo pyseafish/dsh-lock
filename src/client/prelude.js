@@ -7,7 +7,27 @@
 
 const React = require("react");
 const ReactDOM = require("react-dom");
+// The official React root entry (dsh-client-ui-renderer uses the same module);
+// it is one of the shell's static seed modules, so no manifest declaration is
+// needed. Fall back to react-dom's legacy re-export when it is unavailable.
+let ReactDOMClient;
+try {
+  ReactDOMClient = require("react-dom/client");
+} catch (error) {
+  ReactDOMClient = undefined;
+}
+const lockCreateRoot =
+  (ReactDOMClient && typeof ReactDOMClient.createRoot === "function" && ReactDOMClient.createRoot) ||
+  (ReactDOM && typeof ReactDOM.createRoot === "function" && ReactDOM.createRoot) ||
+  undefined;
+const lockFlushSync =
+  (ReactDOMClient && typeof ReactDOMClient.flushSync === "function" && ReactDOMClient.flushSync) ||
+  (ReactDOM && typeof ReactDOM.flushSync === "function" && ReactDOM.flushSync) ||
+  undefined;
 const h = React.createElement;
+
+// Above the Settings overlay (z-index 1000) and every shell layer.
+const LOCK_Z_INDEX = 2147483000;
 
 let primitives;
 try {
@@ -50,6 +70,14 @@ function detectRemoteClient() {
     const host = String(loc.hostname || "");
     if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") return false;
     return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function lockDetectDesktopClient() {
+  try {
+    return "dshDesktop" in globalThis;
   } catch (error) {
     return false;
   }
