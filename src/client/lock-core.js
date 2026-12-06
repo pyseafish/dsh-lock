@@ -362,29 +362,48 @@ const LOCK_CORE = (function () {
     return { kind: kind, id: id };
   }
 
-  /** Validates and normalises one target entry; null when it cannot be used for locking. */
+  /**
+   * Validates and normalises one target entry; null when it cannot be used for locking.
+   * Two shapes exist: an own password ({salt, hash, iterations}) and a target that
+   * reuses the global password ({useGlobal: true}, no salt/hash stored).
+   */
   function sanitizeTarget(entry) {
     if (!isPlainObject(entry)) return null;
     const kind = TARGET_KINDS.indexOf(entry.kind) === -1 ? "" : entry.kind;
     const id = safeString(entry.id);
     if (!kind || !id) return null;
+    const useGlobal = entry.useGlobal === true;
     const salt = isHex(entry.salt) && entry.salt.length >= 2 ? safeString(entry.salt).toLowerCase() : "";
     const hash = isHex(entry.hash) && entry.hash.length >= 2 ? safeString(entry.hash).toLowerCase() : "";
-    if (!salt || !hash) return null;
+    if (!useGlobal && (!salt || !hash)) return null;
     const label = safeString(entry.label) || id;
     const createdAt = typeof entry.createdAt === "number" && isFinite(entry.createdAt) ? Math.floor(entry.createdAt) : 0;
+    const value = {
+      kind: kind,
+      id: id,
+      label: label,
+      salt: salt,
+      hash: hash,
+      iterations: normalizeIterations(entry.iterations),
+      createdAt: createdAt
+    };
+    if (useGlobal) {
+      // The global password is the credential; never keep stale salts around.
+      value.salt = "";
+      value.hash = "";
+      value.useGlobal = true;
+    }
     return {
       key: targetKey(kind, id),
-      value: {
-        kind: kind,
-        id: id,
-        label: label,
-        salt: salt,
-        hash: hash,
-        iterations: normalizeIterations(entry.iterations),
-        createdAt: createdAt
-      }
+      value: value
     };
+  }
+
+  /** True when the entry can lock something: it owns a password or reuses a present global one. */
+  function targetIsProtected(entry, hasGlobalPassword) {
+    if (!isPlainObject(entry)) return false;
+    if (entry.useGlobal === true) return hasGlobalPassword === true;
+    return !!(entry.salt && entry.hash);
   }
 
   /**
@@ -557,6 +576,7 @@ const LOCK_CORE = (function () {
     targetKey: targetKey,
     parseTargetKey: parseTargetKey,
     sanitizeTarget: sanitizeTarget,
+    targetIsProtected: targetIsProtected,
     parseTargets: parseTargets,
     serializeTargets: serializeTargets,
     getTarget: getTarget,

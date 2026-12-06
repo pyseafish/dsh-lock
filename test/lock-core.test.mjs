@@ -260,4 +260,98 @@ if (!hasCore) {
     }
     assert.equal(unpack(pack({ locked: false })).locked, false);
   });
+
+  // --- v2: per-target "use the global password" entries ---------------------
+
+  test("sanitizeTarget keeps a useGlobal entry and drops its salt/hash", () => {
+    const sanitize = need(core, ["sanitizeTarget"], "sanitizeTarget");
+    const result = sanitize({
+      kind: "workspace",
+      id: "ws_1",
+      label: "demo",
+      useGlobal: true,
+      salt: "aabb",
+      hash: "ccddeeff",
+      iterations: 1000,
+      createdAt: 5,
+    });
+    assert.ok(result && typeof result === "object", "a valid useGlobal target must be kept");
+    assert.equal(result.key, "workspace:ws_1");
+    const entry = result.value;
+    assert.equal(entry.kind, "workspace");
+    assert.equal(entry.id, "ws_1");
+    assert.equal(entry.label, "demo");
+    assert.equal(entry.useGlobal, true);
+    assert.equal(entry.salt, "", "a useGlobal entry must not keep a stale salt");
+    assert.equal(entry.hash, "", "a useGlobal entry must not keep a stale hash");
+    assert.equal(Number.isInteger(entry.iterations), true);
+    assert.equal(entry.createdAt, 5);
+
+    // No salt/hash at all is fine for useGlobal; without useGlobal it is invalid.
+    assert.ok(sanitize({ kind: "session", id: "sess_1", useGlobal: true }));
+    assert.equal(sanitize({ kind: "session", id: "sess_1" }), null);
+    assert.equal(sanitize({ kind: "desktop", id: "sess_1", useGlobal: true }), null);
+    assert.equal(sanitize({ kind: "workspace", id: "", useGlobal: true }), null);
+    assert.equal(sanitize({ id: "ws_1", useGlobal: true }), null);
+    assert.equal(sanitize(null), null);
+  });
+
+  test("parseTargets/serializeTargets round-trip useGlobal entries and reject invalid ones", () => {
+    const parse = need(core, ["parseTargets", "parseTargetMap"], "parseTargets");
+    const serialize = need(core, ["serializeTargets", "serializeTargetMap", "stringifyTargets"], "serializeTargets");
+
+    const map = {
+      "workspace:ws_1": {
+        kind: "workspace", id: "ws_1", label: "demo", useGlobal: true, salt: "", hash: "",
+        iterations: 210000, createdAt: 1,
+      },
+      "session:sess_1": {
+        kind: "session", id: "sess_1", label: "release", salt: "00", hash: "11",
+        iterations: 210000, createdAt: 2,
+      },
+    };
+    const text = serialize(map);
+    assert.equal(typeof text, "string");
+    const parsed = parse(text);
+    assert.deepEqual(parsed, map, "useGlobal entries must survive a serialize/parse round-trip");
+    assert.deepEqual(parse(serialize(parsed)), parsed, "serialization must be stable");
+
+    // A keyed entry may omit kind/id; they are recovered from the key.
+    const keyed = parse(JSON.stringify({ "workspace:ws_2": { useGlobal: true, label: "from key" } }));
+    assert.equal(keyed["workspace:ws_2"].kind, "workspace");
+    assert.equal(keyed["workspace:ws_2"].id, "ws_2");
+    assert.equal(keyed["workspace:ws_2"].useGlobal, true);
+    assert.equal(keyed["workspace:ws_2"].salt, "");
+    assert.equal(keyed["workspace:ws_2"].hash, "");
+
+    const invalid = parse(JSON.stringify({
+      // no kind at all and the key cannot supply one
+      "broken": { id: "x", useGlobal: true },
+      // empty id, key has no usable id either
+      "workspace:": { kind: "workspace", id: "", useGlobal: true },
+      // unknown kind
+      "unknown:x_1": { kind: "desktop", id: "x_1", useGlobal: true },
+      // own-password entry without a hash
+      "session:sess_no_hash": { kind: "session", id: "sess_no_hash", salt: "aabb" },
+      // not an object
+      "workspace:ws_3": "nope",
+    }));
+    assert.deepEqual(invalid, {}, "invalid useGlobal and own-password entries must be dropped");
+  });
+
+  test("targetIsProtected matrix (own password, useGlobal, empty, garbage)", () => {
+    const protectedFn = need(core, ["targetIsProtected"], "targetIsProtected");
+
+    assert.equal(protectedFn({ salt: "aa", hash: "bb" }, false), true, "own password protects without a global one");
+    assert.equal(protectedFn({ salt: "aa", hash: "bb" }, true), true);
+    assert.equal(protectedFn({ useGlobal: true }, true), true, "useGlobal protects while a global password exists");
+    assert.equal(protectedFn({ useGlobal: true }, false), false, "useGlobal cannot protect without a global password");
+    assert.equal(protectedFn({ useGlobal: true, salt: "aa", hash: "bb" }, false), false,
+      "useGlobal ignores stale salt/hash");
+    assert.equal(protectedFn({ salt: "aa" }, true), false, "a half-written own password never protects");
+    assert.equal(protectedFn({}, true), false);
+    assert.equal(protectedFn(null, true), false);
+    assert.equal(protectedFn(undefined, true), false);
+    assert.equal(protectedFn("workspace:ws_1", true), false);
+  });
 }

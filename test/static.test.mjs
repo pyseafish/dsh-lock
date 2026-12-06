@@ -89,6 +89,32 @@ if (!hasBundle) {
       );
     }
   });
+
+  // --- v2: two lock scopes (global window vs. content column) ---------------
+
+  test("bundle contains the partial (content-column) overlay implementation", () => {
+    const markers = [
+      "dsh-lock-overlay-partial",
+      "lockMeasureSidebarRight",
+      "lockOverlayKeydownInSidebar",
+      "lockedTargetHint",
+    ];
+    for (const marker of markers) {
+      assert.ok(bundle.includes(marker), "bundle must contain the v2 marker " + marker);
+    }
+    assert.match(
+      bundle,
+      /"aria-modal":\s*partial\s*\?\s*"false"\s*:\s*"true"/,
+      "a partial lock is not a modal: aria-modal must be false for target scopes",
+    );
+  });
+
+  test("bundle carries the useGlobal (global-password reuse) target support", () => {
+    for (const marker of ["targetIsProtected", "useGlobalPassword", "useGlobalSaved", "usesGlobalBadge"]) {
+      assert.ok(bundle.includes(marker), "bundle must contain the v2 marker " + marker);
+    }
+    assert.match(bundle, /useGlobal:\s*true/, "setTargetGlobalPassword must write useGlobal: true entries");
+  });
 }
 
 if (sourceNames.length === 0) {
@@ -112,5 +138,42 @@ if (sourceNames.length === 0) {
       const source = read(new URL(name, SRC_DIR));
       assert.doesNotThrow(() => new Function(source), "src/client/" + name + " must parse as a plain script");
     }
+  });
+
+  // --- v2: overlay hit-testing + two-scope invariants ----------------------
+
+  test("overlay keeps the unlocked portal pointer-events contract", () => {
+    const overlay = read(new URL("lock-overlay.js", SRC_DIR));
+    const rootRule = overlay.match(/#dsh-lock-overlay-root\{[^}]*\}/);
+    assert.ok(rootRule, "the #dsh-lock-overlay-root rule must exist");
+    assert.match(rootRule[0], /pointer-events:\s*none/, "the portal root must never swallow pointer events");
+    assert.doesNotMatch(rootRule[0], /pointer-events:\s*auto/, "the portal root must never capture pointer events");
+    assert.ok(
+      overlay.includes(".dsh-lock-overlay{position:absolute;inset:0;pointer-events:auto}"),
+      "only the lock surface (.dsh-lock-overlay) may capture input",
+    );
+  });
+
+  test("partial mode only covers the content column and keeps body classes off", () => {
+    const overlay = read(new URL("lock-overlay.js", SRC_DIR));
+    // partial when locked && scope === 'target' (global locks cover the window).
+    assert.match(overlay, /const partial = !!\(locked && scope === "target"\)/);
+    // The blur/hide body+html classes must be applied only when locked && !partial.
+    assert.match(
+      overlay,
+      /if \(!locked \|\| partial\) \{/,
+      "the body-class effect must early-return for target-scoped locks",
+    );
+    // The portal box is confined to the content column; clear it otherwise.
+    assert.match(
+      overlay,
+      /if \(!locked \|\| !partial\) \{/,
+      "the portal box effect must clear the inline box unless a target lock is active",
+    );
+    assert.match(overlay, /setInterval\(applyBox, 400\)/, "the sidebar is re-measured every 400ms");
+    // Sidebar-origin keydown must pass through while a target lock is active.
+    assert.match(overlay, /if \(partial && lockOverlayKeydownInSidebar\(event\)\) return;/);
+    // Only the partial mask gets the extra class.
+    assert.match(overlay, /partial \? " dsh-lock-overlay-partial" : ""/);
   });
 }

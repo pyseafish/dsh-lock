@@ -228,6 +228,7 @@ class LockEngine {
     const active = state.activeTarget;
     return {
       ready: state.ready === true,
+      hasGlobalPassword: this._hasGlobalPassword(),
       settings: settings,
       targets: targets,
       locked: state.locked === true,
@@ -352,14 +353,17 @@ class LockEngine {
       const mainId = this._mainViewSessionId(sessionSnapshot);
       if (!mainId) return null;
       const sessionKey = this._targetKey("session", mainId);
-      if (sessionKey && this._targets[sessionKey]) {
+      // The workspace/session scope switches are master gates: a configured
+      // target only locks while its scope is enabled. A session without an
+      // enabled session target still falls through to its workspace target.
+      if (sessionKey && this._targets[sessionKey] && this._settings.sessionLock === true) {
         return { kind: "session", id: mainId, label: this._sessionLabel(sessionSnapshot, mainId) };
       }
       const workspace = this._owningWorkspace(workspaceSnapshot, mainId);
       if (!workspace) return null;
       const workspaceId = workspace.workspaceId || workspace.id;
       const workspaceKey = workspaceId ? this._targetKey("workspace", workspaceId) : "";
-      if (!workspaceKey || !this._targets[workspaceKey]) return null;
+      if (!workspaceKey || !this._targets[workspaceKey] || this._settings.workspaceLock !== true) return null;
       return { kind: "workspace", id: workspaceId, label: this._workspaceLabel(workspace, workspaceId) };
     } catch (error) {
       return null;
@@ -390,7 +394,8 @@ class LockEngine {
             id: id,
             label: this._workspaceLabel(item, id),
             path: typeof item.path === "string" ? item.path : "",
-            locked: !!(key && this._targets[key])
+            locked: !!(key && this._targets[key]),
+            useGlobal: !!(key && this._targets[key] && this._targets[key].useGlobal === true)
           });
         }
       }
@@ -408,7 +413,8 @@ class LockEngine {
             id: id,
             label: this._sessionLabel(sessionSnapshot, id),
             workspaceLabel: workspace ? this._workspaceLabel(workspace, workspaceId) : "",
-            locked: !!(key && this._targets[key])
+            locked: !!(key && this._targets[key]),
+            useGlobal: !!(key && this._targets[key] && this._targets[key].useGlobal === true)
           });
         }
       }
@@ -451,7 +457,7 @@ class LockEngine {
       const active = this.getActiveTarget();
       if (active) {
         const key = this._targetKey(active.kind, active.id);
-        if (key && this._targets[key]) {
+        if (key && this._targetProtected(this._targets[key])) {
           this._applyLock("target", key, label);
           return true;
         }
@@ -487,8 +493,10 @@ class LockEngine {
       if (scope === "global") {
         if (!this._hasGlobalPassword()) return { ok: false, error: "no-password" };
         const ok = await this.verifyGlobalPassword(candidate);
-        if (ok) this._unlockSucceeded();
-        else this._unlockFailed();
+        if (ok) {
+          this._rememberGlobalUnlock();
+          this._unlockSucceeded();
+        } else this._unlockFailed();
         return ok ? { ok: true } : { ok: false, error: "wrong-password" };
       }
       if (scope === "target") {
@@ -499,7 +507,9 @@ class LockEngine {
           this._applyUnlock();
           return { ok: true };
         }
-        let ok = await core.verifyPassword(candidate, entry);
+        // A target that reuses the global password has no salt/hash of its own.
+        let ok = false;
+        if (entry.useGlobal !== true) ok = await core.verifyPassword(candidate, entry);
         if (!ok && this._hasGlobalPassword()) ok = await this.verifyGlobalPassword(candidate);
         if (ok) {
           this._unlockedTargetKeys.add(key);
@@ -520,6 +530,20 @@ class LockEngine {
     this._state.failures = 0;
     this._state.lockoutUntil = 0;
     this._applyUnlock();
+  }
+
+  /**
+   * The global password already unlocks every protected target (documented
+   * fallback), so a successful global unlock must not immediately pop a second,
+   * target-scoped prompt for the active workspace/session.
+   */
+  _rememberGlobalUnlock() {
+    try {
+      const keys = Object.keys(this._targets);
+      for (let index = 0; index < keys.length; index += 1) this._unlockedTargetKeys.add(keys[index]);
+    } catch (error) {
+      /* ignore */
+    }
   }
 
   _unlockFailed() {
@@ -694,6 +718,40 @@ class LockEngine {
     }
   }
 
+  /**
+   * Protects a workspace/session with the global password instead of an own one.
+   * @returns {Promise<boolean>}
+   */
+  async setTargetGlobalPassword(kind, id, label) {
+    try {
+      const key = this._targetKey(kind, id);
+      if (!key) return false;
+      if (!this._hasGlobalPassword()) {
+        this._setError("global-password-missing");
+        return false;
+      }
+      const core = LockEngine._core();
+      if (!core) return false;
+      const entry = {
+        kind: kind,
+        id: id,
+        label: typeof label === "string" && label ? label : id,
+        useGlobal: true,
+        createdAt: Date.now()
+      };
+      // The user configures this from the settings page; keep the target open
+      // for this page load so the settings page itself does not lock.
+      this._unlockedTargetKeys.add(key);
+      const next = core.setTarget(this._targets, entry);
+      const ok = await this.setField("targets", core.serializeTargets(next));
+      if (!ok) this._unlockedTargetKeys.delete(key);
+      return ok;
+    } catch (error) {
+      this._setError("target-write-failed");
+      return false;
+    }
+  }
+
   /** Removes a target password. @returns {Promise<boolean>} */
   async removeTarget(kind, id) {
     try {
@@ -759,6 +817,28 @@ class LockEngine {
     if (!hash || typeof hash !== "string") return false;
     if (core && typeof core.isHex === "function") return core.isHex(hash);
     return /^[0-9a-f]+$/i.test(hash) && hash.length % 2 === 0;
+  }
+
+  /** Public mirror used by the settings page to gate the "use global password" option. */
+  hasGlobalPassword() {
+    return this._hasGlobalPassword();
+  }
+
+  /** Whether the workspace/session master switch for this entry is enabled. */
+  _targetScopeEnabled(entry) {
+    if (!entry || typeof entry !== "object") return false;
+    if (entry.kind === "workspace") return this._settings.workspaceLock === true;
+    if (entry.kind === "session") return this._settings.sessionLock === true;
+    return false;
+  }
+
+  /** A target locks only when it owns a password or a global password is available. */
+  _targetProtected(entry) {
+    const core = LockEngine._core();
+    if (core && typeof core.targetIsProtected === "function") return core.targetIsProtected(entry, this._hasGlobalPassword());
+    if (!entry || typeof entry !== "object") return false;
+    if (entry.useGlobal === true) return this._hasGlobalPassword();
+    return !!(entry.salt && entry.hash);
   }
 
   _readSnapshot() {
@@ -1025,10 +1105,11 @@ class LockEngine {
       if (this._settings.enabled !== true || this._state.remoteBypass === true) return;
       const key = this._resolveActiveTarget();
       if (this._state.locked && this._state.scope === "target") {
-        if (!key || !this._lockedTargetKey || !this._targets[this._lockedTargetKey]) this._applyUnlock();
+        const lockedEntry = this._lockedTargetKey ? this._targets[this._lockedTargetKey] : null;
+        if (!key || !this._lockedTargetKey || !this._targetProtected(lockedEntry) || !this._targetScopeEnabled(lockedEntry)) this._applyUnlock();
         return;
       }
-      if (!key || !this._targets[key]) return;
+      if (!key || !this._targetProtected(this._targets[key])) return;
       if (this._unlockedTargetKeys.has(key)) return;
       this._applyLock("target", key, "target");
     } catch (error) {
@@ -1176,13 +1257,13 @@ class LockEngine {
       const sessionId =
         lockEngineReadParam(text, ["session", "sessionId", "session_id"]) ||
         lockEngineReadPathId(text, ["session", "sessions"]);
-      if (sessionId && this._targets[this._targetKey("session", sessionId)]) {
+      if (sessionId && this._targets[this._targetKey("session", sessionId)] && this._settings.sessionLock === true) {
         return { kind: "session", id: sessionId, label: sessionId };
       }
       const workspaceId =
         lockEngineReadParam(text, ["workspace", "workspaceId", "workspace_id"]) ||
         lockEngineReadPathId(text, ["workspace", "workspaces"]);
-      if (workspaceId && this._targets[this._targetKey("workspace", workspaceId)]) {
+      if (workspaceId && this._targets[this._targetKey("workspace", workspaceId)] && this._settings.workspaceLock === true) {
         return { kind: "workspace", id: workspaceId, label: workspaceId };
       }
       return null;

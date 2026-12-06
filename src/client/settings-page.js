@@ -1,1159 +1,1110 @@
 // dsh-lock settings page (source: src/client/settings-page.js)
-// Rendered by index.js as the "lock" section of the DSH Settings page. The
-// shell provides the scroll container, so this component only lays out rows.
+// Rendered inside the native DSH Settings panel as the "Password lock" section.
+// Plain concatenated script: React and h() come from the prelude scope, no JSX.
+
+const LOCK_SETTINGS_MIN_PASSWORD = 4;
 
 const LOCK_SETTINGS_CSS = [
-  ".dsh-lock-section{display:flex;flex-direction:column;width:100%;color:var(--dsw-alias-label-primary,inherit);",
-  "  font-size:14px;line-height:22px}",
-  ".dsh-lock-head{display:flex;flex-direction:column;gap:4px;padding:8px 0 4px}",
-  ".dsh-lock-head-title{margin:0;font-size:16px;font-weight:500;line-height:24px}",
-  ".dsh-lock-head-sub{margin:0;font-size:14px;line-height:22px;color:var(--dsw-alias-label-secondary,inherit)}",
-  ".dsh-lock-group{display:flex;flex-direction:column}",
-  ".dsh-lock-group-title{margin:12px 0 0;font-size:14px;font-weight:500;line-height:20px;",
-  "  color:var(--dsw-alias-label-primary,inherit)}",
-  ".dsh-lock-row{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:16px 0;",
-  "  border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.2))}",
-  ".dsh-lock-row-last{border-bottom:none}",
-  ".dsh-lock-row-text{flex:1;min-width:0}",
-  ".dsh-lock-row-label{font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary,inherit)}",
-  ".dsh-lock-row-desc{margin-top:4px;font-size:12px;line-height:18px;",
-  "  color:var(--dsw-alias-label-secondary,inherit)}",
-  ".dsh-lock-row-control{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}",
-  ".dsh-lock-block{display:flex;flex-direction:column;gap:12px;padding:16px 0;",
-  "  border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.2))}",
-  ".dsh-lock-block-last{border-bottom:none}",
-  ".dsh-lock-block-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}",
-  ".dsh-lock-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
-  ".dsh-lock-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-  ".dsh-lock-btn{height:32px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;",
-  "  font-size:13px;line-height:20px;font-family:inherit;cursor:pointer;white-space:nowrap;",
-  "  color:var(--dsw-alias-label-primary,inherit);background:transparent;",
-  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));",
-  "  border-radius:var(--dsw-radius-md,12px)}",
-  ".dsh-lock-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}",
-  ".dsh-lock-btn:disabled{opacity:.4;cursor:default}",
-  ".dsh-lock-btn-primary{border-color:transparent;color:#ffffff;",
-  "  background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
-  ".dsh-lock-btn-primary:hover:not(:disabled){filter:brightness(1.08);",
-  "  background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
-  ".dsh-lock-btn-danger{border-color:transparent;",
-  "  color:var(--dsw-alias-state-error-primary,#e5484d)}",
-  ".dsh-lock-input{height:32px;min-width:0;padding:0 10px;font-size:13px;line-height:20px;font-family:inherit;",
-  "  color:var(--dsw-alias-label-primary,inherit);background:var(--dsw-alias-bg-layer-2,transparent);",
-  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));",
-  "  border-radius:var(--dsw-radius-md,12px);outline:none}",
-  ".dsh-lock-input:focus{border-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6);",
-  "  box-shadow:0 0 0 2px rgba(65,118,230,.22)}",
-  ".dsh-lock-input:disabled{opacity:.55}",
-  ".dsh-lock-input-number{width:80px;text-align:center;padding:0 6px}",
-  ".dsh-lock-input-time{width:124px}",
-  ".dsh-lock-input-select{min-width:200px;max-width:100%;height:32px}",
-  ".dsh-lock-range{width:160px;accent-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
-  ".dsh-lock-range-val{min-width:44px;text-align:right;font-size:12px;line-height:18px;",
-  "  color:var(--dsw-alias-label-secondary,inherit)}",
-  ".dsh-lock-form{display:flex;flex-direction:column;gap:10px;max-width:360px;padding:12px;",
-  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.24));",
-  "  border-radius:var(--dsw-radius-md,12px);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06))}",
-  ".dsh-lock-form-title{margin:0;font-size:13px;line-height:20px}",
-  ".dsh-lock-fields{display:flex;gap:8px;flex-wrap:wrap}",
-  ".dsh-lock-fields .dsh-lock-input{flex:1 1 130px}",
-  ".dsh-lock-msg{margin:0;font-size:12px;line-height:18px}",
-  ".dsh-lock-msg-error{color:var(--dsw-alias-state-error-primary,#e5484d)}",
-  ".dsh-lock-msg-success{color:var(--dsw-alias-state-success-primary,#1a7f37)}",
-  ".dsh-lock-notice{margin:8px 0;padding:12px 14px;font-size:12px;line-height:18px;",
-  "  color:var(--dsw-alias-label-secondary,inherit);",
-  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.24));",
-  "  border-radius:var(--dsw-radius-md,12px);",
-  "  background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06))}",
-  ".dsh-lock-table{width:100%;border-collapse:collapse;font-size:12px;line-height:18px}",
-  ".dsh-lock-table th,.dsh-lock-table td{text-align:left;padding:8px;vertical-align:middle;",
-  "  border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.2))}",
-  ".dsh-lock-table tr:last-child td{border-bottom:none}",
-  ".dsh-lock-table th{font-weight:500;color:var(--dsw-alias-label-secondary,inherit)}",
-  ".dsh-lock-table td{color:var(--dsw-alias-label-primary,inherit)}",
-  ".dsh-lock-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;",
-  "  color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere}",
-  ".dsh-lock-tag{display:inline-block;padding:0 6px;font-size:11px;line-height:16px;border-radius:var(--dsw-radius-sm,8px);",
-  "  color:var(--dsw-alias-label-secondary,inherit);",
-  "  border:.5px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28))}",
-  ".dsh-lock-switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:none}",
-  ".dsh-lock-switch input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}",
-  ".dsh-lock-switch-track{position:relative;display:inline-block;width:36px;height:20px;border-radius:999px;",
-  "  background:var(--dsw-alias-border-l2,rgba(127,127,127,.4));transition:background .15s ease}",
-  ".dsh-lock-switch-track::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;",
-  "  border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}",
-  ".dsh-lock-switch input:checked + .dsh-lock-switch-track{",
-  "  background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
-  ".dsh-lock-switch input:checked + .dsh-lock-switch-track::after{transform:translateX(16px)}",
-  ".dsh-lock-switch input:focus-visible + .dsh-lock-switch-track{",
-  "  box-shadow:0 0 0 2px var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
-  ".dsh-lock-switch input:disabled + .dsh-lock-switch-track{opacity:.4}",
-  ".dsh-lock-footer{margin:8px 0;font-size:12px;line-height:18px;",
-  "  color:var(--dsw-alias-label-secondary,inherit)}",
-  "@media (prefers-reduced-motion:reduce){.dsh-lock-switch-track,.dsh-lock-switch-track::after{transition:none}}",
+  ".dsh-lp-root{display:flex;flex-direction:column;width:100%;max-width:720px;padding:8px 0 32px;color:var(--dsw-alias-label-primary,#1f2329);font-size:14px;line-height:22px;box-sizing:border-box}",
+  ".dsh-lp-root,.dsh-lp-root *{box-sizing:border-box}",
+  ".dsh-lp-head{display:flex;flex-direction:column;gap:6px;padding:4px 2px 18px}",
+  ".dsh-lp-title{margin:0;font-size:18px;font-weight:600;line-height:26px;color:var(--dsw-alias-label-primary,#1f2329)}",
+  ".dsh-lp-sub{margin:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-body{display:flex;flex-direction:column;gap:16px}",
+  ".dsh-lp-card{background:var(--dsw-alias-bg-layer-2,#f7f8fa);border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06));border-radius:var(--dsw-radius-panel,16px);overflow:hidden}",
+  ".dsh-lp-card-head{padding:14px 16px 12px}",
+  ".dsh-lp-card-title{margin:0;font-size:14px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary,#1f2329)}",
+  ".dsh-lp-card-desc{margin:3px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-rows{display:flex;flex-direction:column}",
+  ".dsh-lp-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;min-height:56px;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06))}",
+  ".dsh-lp-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}",
+  ".dsh-lp-row-label{font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary,#1f2329)}",
+  ".dsh-lp-row-desc{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-row-control{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:72%}",
+  ".dsh-lp-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}",
+  ".dsh-lp-subhead{padding:14px 16px 6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-switch{position:relative;flex:none;width:36px;height:20px;padding:0;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.18));cursor:pointer;transition:background .15s ease;font-family:inherit}",
+  '.dsh-lp-switch:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}',
+  '.dsh-lp-switch[aria-checked="true"]{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}',
+  '.dsh-lp-switch[aria-checked="true"]:after{transform:translateX(16px)}',
+  ".dsh-lp-switch:disabled{opacity:.4;cursor:default}",
+  ".dsh-lp-input,.dsh-lp-select{height:32px;border:.5px solid var(--dsw-alias-border-l2,rgba(0,0,0,.1));border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-alias-bg-layer-1,#fff);color:inherit;padding:0 10px;font-size:13px;line-height:18px;font-family:inherit;outline:none;min-width:0;transition:border-color .15s ease}",
+  ".dsh-lp-input:focus,.dsh-lp-select:focus{border-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
+  ".dsh-lp-input:disabled,.dsh-lp-select:disabled{opacity:.5}",
+  ".dsh-lp-select{cursor:pointer}",
+  ".dsh-lp-number{width:96px;text-align:right}",
+  ".dsh-lp-time{width:116px}",
+  ".dsh-lp-unit{font-size:12px;color:var(--dsw-alias-label-secondary,#4e5969);white-space:nowrap}",
+  ".dsh-lp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--dsw-radius-sm,8px);border:.5px solid transparent;font-size:13px;line-height:18px;font-weight:500;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,opacity .15s ease}",
+  ".dsh-lp-btn:disabled{opacity:.45;cursor:default}",
+  ".dsh-lp-btn-primary{background:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6);border-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6);color:#fff}",
+  ".dsh-lp-btn-primary:hover:not(:disabled){opacity:.9}",
+  ".dsh-lp-btn-secondary{background:var(--dsw-alias-bg-layer-1,#fff);border-color:var(--dsw-alias-border-l2,rgba(0,0,0,.1));color:var(--dsw-alias-label-primary,#1f2329)}",
+  ".dsh-lp-btn-secondary:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.06))}",
+  ".dsh-lp-btn-danger{background:transparent;border-color:rgba(229,72,77,.45);color:var(--dsw-alias-state-error-primary,#e5484d)}",
+  ".dsh-lp-btn-danger:hover:not(:disabled){background:rgba(229,72,77,.08)}",
+  ".dsh-lp-btn-sm{height:28px;padding:0 10px;font-size:12px;border-radius:6px}",
+  ".dsh-lp-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:18px;font-weight:500;background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.06));color:var(--dsw-alias-label-secondary,#4e5969);white-space:nowrap}",
+  ".dsh-lp-badge-brand{background:rgba(65,118,230,.12);color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
+  ".dsh-lp-badge-ok{background:rgba(26,127,55,.12);color:var(--dsw-alias-state-success-primary,#1a7f37)}",
+  ".dsh-lp-panel{margin:4px 16px 14px;padding:14px;background:var(--dsw-alias-bg-layer-1,#fff);border:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06));border-radius:var(--dsw-radius-md,12px);display:flex;flex-direction:column;gap:10px}",
+  ".dsh-lp-panel-title{margin:0;font-size:13px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary,#1f2329)}",
+  ".dsh-lp-panel-hint{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-pickrow{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}",
+  ".dsh-lp-pickrow .dsh-lp-select{flex:1 1 170px;min-width:0;max-width:100%}",
+  ".dsh-lp-fields{display:flex;gap:8px;flex-wrap:wrap}",
+  ".dsh-lp-fields>.dsh-lp-input{flex:1 1 150px;min-width:0}",
+  ".dsh-lp-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}",
+  ".dsh-lp-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.06));border-radius:var(--dsw-radius-sm,8px);align-self:flex-start}",
+  ".dsh-lp-seg-btn{height:26px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#4e5969);font-size:12px;line-height:18px;font-weight:500;font-family:inherit;cursor:pointer}",
+  '.dsh-lp-seg-btn[aria-pressed="true"]{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1f2329);box-shadow:0 1px 2px rgba(0,0,0,.08)}',
+  ".dsh-lp-seg-btn:disabled{opacity:.45;cursor:default}",
+  ".dsh-lp-msg{margin:0;font-size:12px;line-height:18px}",
+  ".dsh-lp-msg-ok{color:var(--dsw-alias-state-success-primary,#1a7f37)}",
+  ".dsh-lp-msg-err{color:var(--dsw-alias-state-error-primary,#e5484d)}",
+  ".dsh-lp-notice{display:flex;align-items:flex-start;padding:8px 12px;border-radius:var(--dsw-radius-sm,8px);font-size:12px;line-height:18px}",
+  ".dsh-lp-notice-ok{background:rgba(26,127,55,.1);color:var(--dsw-alias-state-success-primary,#1a7f37)}",
+  ".dsh-lp-notice-err{background:rgba(229,72,77,.1);color:var(--dsw-alias-state-error-primary,#e5484d)}",
+  ".dsh-lp-targets{display:flex;flex-direction:column;max-height:240px;overflow-y:auto;border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06))}",
+  ".dsh-lp-target{display:flex;align-items:center;gap:8px;padding:10px 16px;min-width:0;border-bottom:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06))}",
+  ".dsh-lp-target:last-child{border-bottom:0}",
+  ".dsh-lp-target-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px}",
+  ".dsh-lp-empty{margin:0;padding:14px 16px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969);border-top:.5px solid var(--dsw-alias-border-l1,rgba(0,0,0,.06));border-radius:0}",
+  ".dsh-lp-range{width:150px;max-width:100%;accent-color:var(--dsw-alias-brand-primary-new-colorprimary-new-color,#4176e6)}",
+  ".dsh-lp-value{min-width:40px;text-align:right;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969);font-variant-numeric:tabular-nums}",
+  ".dsh-lp-loading{margin:0;padding:32px 2px;font-size:13px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  ".dsh-lp-footer{margin:4px 0 0;padding:0 2px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#4e5969)}",
+  "@media (max-width:560px){.dsh-lp-row{flex-wrap:wrap;align-items:flex-start}.dsh-lp-row-control{max-width:100%;width:100%;justify-content:flex-start}.dsh-lp-inline{justify-content:flex-start}}",
 ].join("\n");
 
-function LockSwitch(props) {
-  const options = props || {};
-  return h(
-    "label",
-    { className: "dsh-lock-switch" },
-    h("input", {
-      type: "checkbox",
-      checked: options.checked === true,
-      disabled: options.disabled === true,
-      "aria-label": options.label ? String(options.label) : undefined,
-      onChange: function (event) {
-        if (typeof options.onChange === "function") {
-          try {
-            options.onChange(!!(event && event.target && event.target.checked));
-          } catch (error) {
-            // never throw from a control handler
-          }
-        }
-      },
-    }),
-    h("span", { className: "dsh-lock-switch-track", "aria-hidden": "true" }),
-  );
-}
-
-function LockRow(props) {
-  const options = props || {};
-  return h(
-    "div",
-    { className: "dsh-lock-row" + (options.last ? " dsh-lock-row-last" : "") },
-    h(
-      "div",
-      { className: "dsh-lock-row-text" },
-      h("div", { className: "dsh-lock-row-label" }, options.label),
-      options.desc ? h("div", { className: "dsh-lock-row-desc" }, options.desc) : null,
-    ),
-    h("div", { className: "dsh-lock-row-control" }, options.children),
-  );
-}
-
-function LockMsg(props) {
-  const message = props ? props.msg : null;
-  if (!message || !message.text) return null;
-  return h(
-    "p",
-    { className: "dsh-lock-msg " + (message.kind === "error" ? "dsh-lock-msg-error" : "dsh-lock-msg-success"), role: "status" },
-    message.text,
-  );
-}
-
-function lockValidatePassword(password, confirmation, minLength) {
-  if (typeof password !== "string" || password.length < minLength) {
-    return { ok: false, key: "passwordTooShort", params: { min: minLength } };
+if (typeof lockAppendStyles === "function") {
+  try {
+    lockAppendStyles(LOCK_SETTINGS_CSS);
+  } catch (error) {
+    /* styling is best effort, never break the settings page */
   }
-  if (password !== confirmation) return { ok: false, key: "passwordMismatch", params: null };
-  return { ok: true };
+}
+
+function lockSettingsTry(fn, fallback) {
+  try {
+    return fn();
+  } catch (error) {
+    return fallback;
+  }
+}
+
+function lockSettingsText(props) {
+  if (props && typeof props.t === "function") {
+    return function (key, params) {
+      try {
+        const text = props.t(key, params);
+        if (text === undefined || text === null) return lockI18nT(key, params);
+        return String(text);
+      } catch (error) {
+        return lockI18nT(key, params);
+      }
+    };
+  }
+  return lockI18nT;
+}
+
+function lockSettingsNumber(value, fallback, min, max) {
+  return lockClamp(lockNum(value, fallback), min, max);
+}
+
+function lockSettingsTime(value, fallback) {
+  return typeof value === "string" && /^\d{2}:\d{2}$/.test(value) ? value : fallback;
 }
 
 function lockSettingsWritable(engine, state) {
-  if (state && typeof state === "object" && state.writable === false) return false;
-  try {
-    if (engine && engine.form && typeof engine.form.getSnapshot === "function") {
-      const snapshot = engine.form.getSnapshot();
-      if (snapshot && snapshot.writable === false) return false;
-    }
-  } catch (error) {
-    // assume writable
-  }
-  return true;
+  if (state && state.writable === false) return false;
+  return lockSettingsTry(function () {
+    const form = engine && engine.form;
+    if (!form || typeof form.getSnapshot !== "function") return true;
+    const snapshot = form.getSnapshot();
+    return !(snapshot && snapshot.writable === false);
+  }, true);
+}
+
+function lockSettingsHasGlobal(engine, settings) {
+  const fromEngine = lockSettingsTry(function () {
+    if (!engine || typeof engine.hasGlobalPassword !== "function") return null;
+    return engine.hasGlobalPassword() === true;
+  }, null);
+  if (typeof fromEngine === "boolean") return fromEngine;
+  const hash = settings && settings.globalHash;
+  return typeof hash === "string" && hash.length > 0;
+}
+
+function lockSettingsActiveTarget(engine) {
+  return lockSettingsTry(function () {
+    if (!engine || typeof engine.getActiveTarget !== "function") return null;
+    const active = engine.getActiveTarget();
+    if (!active || typeof active !== "object" || active.id === undefined || active.id === null) return null;
+    const kind = active.kind === "session" ? "session" : active.kind === "workspace" ? "workspace" : "";
+    if (!kind) return null;
+    return {
+      kind: kind,
+      id: String(active.id),
+      label: active.label ? String(active.label) : String(active.id),
+    };
+  }, null);
 }
 
 function lockSettingsSelectable(engine) {
   const empty = { workspaces: [], sessions: [] };
-  try {
+  return lockSettingsTry(function () {
     if (!engine || typeof engine.listSelectableTargets !== "function") return empty;
-    const value = engine.listSelectableTargets();
-    if (!value || typeof value !== "object" || typeof value.then === "function") return empty;
-    return {
-      workspaces: Array.isArray(value.workspaces) ? value.workspaces : [],
-      sessions: Array.isArray(value.sessions) ? value.sessions : [],
-    };
-  } catch (error) {
-    return empty;
-  }
-}
-
-function lockSettingsActiveTarget(engine) {
-  try {
-    if (!engine || typeof engine.getActiveTarget !== "function") return null;
-    const target = engine.getActiveTarget();
-    if (!target || typeof target !== "object" || typeof target.then === "function") return null;
-    if (target.kind !== "workspace" && target.kind !== "session") return null;
-    if (target.id === undefined || target.id === null) return null;
-    const id = String(target.id);
-    return { kind: target.kind, id: id, label: target.label ? String(target.label) : id };
-  } catch (error) {
-    return null;
-  }
-}
-
-function lockSettingsUseStateSync(engine) {
-  const subscribe = React.useCallback(function (onChange) {
-    let unsubscribe = null;
-    try {
-      if (engine && typeof engine.subscribe === "function") unsubscribe = engine.subscribe(onChange);
-    } catch (error) {
-      unsubscribe = null;
-    }
-    return function () {
-      try {
-        if (typeof unsubscribe === "function") unsubscribe();
-      } catch (error) {
-        // ignore
-      }
-    };
-  }, [engine]);
-  const getSnapshot = React.useCallback(function () {
-    return lockStableState(engine);
-  }, [engine]);
-  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
-
-function lockSettingsUseStateLegacy(engine) {
-  const initial = React.useState(function () {
-    return lockStableState(engine);
-  });
-  const state = initial[0];
-  const setState = initial[1];
-  React.useEffect(function () {
-    let unsubscribe = null;
-    try {
-      if (engine && typeof engine.subscribe === "function") {
-        unsubscribe = engine.subscribe(function () {
-          setState(lockStableState(engine));
+    const list = engine.listSelectableTargets();
+    if (!list || typeof list !== "object") return empty;
+    const normalize = function (items, kind) {
+      const out = [];
+      if (!Array.isArray(items)) return out;
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        if (!item || typeof item !== "object" || item.id === undefined || item.id === null) continue;
+        const id = String(item.id);
+        if (!id) continue;
+        out.push({
+          kind: kind,
+          id: id,
+          label: item.label ? String(item.label) : id,
+          secondary: kind === "session" && item.workspaceLabel
+            ? String(item.workspaceLabel)
+            : item.path ? String(item.path) : "",
+          locked: item.locked === true,
+          useGlobal: item.useGlobal === true,
         });
       }
-    } catch (error) {
-      unsubscribe = null;
-    }
-    setState(lockStableState(engine));
-    return function () {
-      try {
-        if (typeof unsubscribe === "function") unsubscribe();
-      } catch (error) {
-        // ignore
-      }
+      return out;
     };
-  }, [engine, setState]);
-  return state;
+    return {
+      workspaces: normalize(list.workspaces, "workspace"),
+      sessions: normalize(list.sessions, "session"),
+    };
+  }, empty);
 }
 
-const lockSettingsUseEngineState =
-  typeof React.useSyncExternalStore === "function" ? lockSettingsUseStateSync : lockSettingsUseStateLegacy;
+function lockSettingsValidate(password, confirm, min) {
+  const limit = typeof min === "number" && min > 0 ? min : LOCK_SETTINGS_MIN_PASSWORD;
+  const value = typeof password === "string" ? password : "";
+  if (value.length < limit) return { ok: false, key: "passwordTooShort", params: { min: limit } };
+  if (value !== (typeof confirm === "string" ? confirm : "")) return { ok: false, key: "passwordMismatch" };
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// React components
+// ---------------------------------------------------------------------------
+
+function LockSettingsSwitch(props) {
+  return h("button", {
+    type: "button",
+    role: "switch",
+    "aria-checked": props.checked === true ? "true" : "false",
+    "aria-label": typeof props.label === "string" ? props.label : undefined,
+    className: "dsh-lp-switch",
+    disabled: props.disabled === true,
+    onClick: typeof props.onChange === "function" ? props.onChange : undefined,
+  });
+}
+
+function LockSettingsBadge(props) {
+  const tone = props.tone === "brand" || props.tone === "ok" ? props.tone : "";
+  return h("span", { className: "dsh-lp-badge" + (tone ? " dsh-lp-badge-" + tone : "") }, props.children);
+}
+
+function LockSettingsRow(props) {
+  return h("div", { className: "dsh-lp-row" },
+    h("div", { className: "dsh-lp-row-main" },
+      h("div", { className: "dsh-lp-row-label" }, props.label),
+      props.desc ? h("p", { className: "dsh-lp-row-desc" }, props.desc) : null
+    ),
+    h("div", { className: "dsh-lp-row-control" }, props.control)
+  );
+}
+
+function LockSettingsCard(props) {
+  return h("section", { className: "dsh-lp-card" },
+    h("header", { className: "dsh-lp-card-head" },
+      h("h3", { className: "dsh-lp-card-title" }, props.title),
+      props.desc ? h("p", { className: "dsh-lp-card-desc" }, props.desc) : null
+    ),
+    h("div", { className: "dsh-lp-rows" }, props.children)
+  );
+}
+
+function LockSettingsMsg(props) {
+  if (!props.msg || typeof props.t !== "function") return null;
+  const ok = props.msg.type === "ok";
+  return h("p", {
+    className: "dsh-lp-msg " + (ok ? "dsh-lp-msg-ok" : "dsh-lp-msg-err"),
+    role: ok ? undefined : "alert",
+  }, props.t(props.msg.key, props.msg.params));
+}
+
+function lockSettingsSubscribe(engine, callback) {
+  try {
+    if (engine && typeof engine.subscribe === "function") {
+      const dispose = engine.subscribe(callback);
+      return function () {
+        try {
+          if (typeof dispose === "function") dispose();
+          else if (dispose && typeof dispose.dispose === "function") dispose.dispose();
+          else if (dispose && typeof dispose.unsubscribe === "function") dispose.unsubscribe();
+        } catch (error) {
+          /* ignore */
+        }
+      };
+    }
+  } catch (error) {
+    /* ignore */
+  }
+  return function () {};
+}
+
+function lockSettingsUseSyncStore(engine) {
+  const subscribe = React.useCallback
+    ? React.useCallback(function (callback) { return lockSettingsSubscribe(engine, callback); }, [engine])
+    : function (callback) { return lockSettingsSubscribe(engine, callback); };
+  const snapshot = React.useCallback
+    ? React.useCallback(function () { return lockStableState(engine); }, [engine])
+    : function () { return lockStableState(engine); };
+  return React.useSyncExternalStore(subscribe, snapshot);
+}
+
+function lockSettingsUseLegacyStore(engine) {
+  const initial = lockStableState(engine);
+  const pair = React.useState(initial);
+  const snapshot = pair[0];
+  const setSnapshot = pair[1];
+  React.useEffect(function () {
+    let dispose = lockSettingsSubscribe(engine, function () {
+      try {
+        setSnapshot(lockStableState(engine));
+      } catch (error) {
+        /* ignore */
+      }
+    });
+    try {
+      setSnapshot(lockStableState(engine));
+    } catch (error) {
+      /* ignore */
+    }
+    return function () {
+      try {
+        if (typeof dispose === "function") dispose();
+      } catch (error) {
+        /* ignore */
+      }
+    };
+  }, [engine]);
+  return snapshot;
+}
+
+const lockSettingsUseEngineState = typeof React.useSyncExternalStore === "function"
+  ? lockSettingsUseSyncStore
+  : lockSettingsUseLegacyStore;
 
 function LockSettingsSection(props) {
-  const injected = props || {};
-  const engine = injected.engine && typeof injected.engine === "object" ? injected.engine : null;
-  const externalT = typeof injected.t === "function" ? injected.t : null;
-  const t = function (key, params) {
-    try {
-      if (externalT) {
-        const translated = externalT(key, params);
-        if (translated !== undefined && translated !== null && translated !== key) return translated;
-      }
-    } catch (error) {
-      // fall back to the bundled dictionary
-    }
-    return lockI18nT(key, params);
-  };
-
+  const t = lockSettingsText(props);
+  const engine = props && props.engine && typeof props.engine === "object" ? props.engine : null;
   const state = lockSettingsUseEngineState(engine);
   const settings = lockReadSettings(state);
-  const writable = lockSettingsWritable(engine, state);
-  const ready = !!(state && typeof state === "object" && state.ready !== false);
-  const disabled = !writable;
-
-  const globalFormState = React.useState(false);
-  const globalForm = globalFormState[0];
-  const setGlobalForm = globalFormState[1];
-  const globalPwState = React.useState("");
-  const globalPw = globalPwState[0];
-  const setGlobalPw = globalPwState[1];
-  const globalPw2State = React.useState("");
-  const globalPw2 = globalPw2State[0];
-  const setGlobalPw2 = globalPw2State[1];
-  const globalBusyState = React.useState(false);
-  const globalBusy = globalBusyState[0];
-  const setGlobalBusy = globalBusyState[1];
-  const globalMsgState = React.useState(null);
-  const globalMsg = globalMsgState[0];
-  const setGlobalMsg = globalMsgState[1];
-
-  const targetFormState = React.useState(null);
-  const targetForm = targetFormState[0];
-  const setTargetForm = targetFormState[1];
-  const targetPwState = React.useState("");
-  const targetPw = targetPwState[0];
-  const setTargetPw = targetPwState[1];
-  const targetPw2State = React.useState("");
-  const targetPw2 = targetPw2State[0];
-  const setTargetPw2 = targetPw2State[1];
-  const targetBusyState = React.useState(false);
-  const targetBusy = targetBusyState[0];
-  const setTargetBusy = targetBusyState[1];
-  const targetMsgState = React.useState(null);
-  const targetMsg = targetMsgState[0];
-  const setTargetMsg = targetMsgState[1];
-
-  const blurDraftState = React.useState(null);
-  const blurDraft = blurDraftState[0];
-  const setBlurDraft = blurDraftState[1];
-  const pickWorkspaceState = React.useState("");
-  const pickWorkspace = pickWorkspaceState[0];
-  const setPickWorkspace = pickWorkspaceState[1];
-  const pickSessionState = React.useState("");
-  const pickSession = pickSessionState[0];
-  const setPickSession = pickSessionState[1];
-
-  const enabled = lockBool(settings.enabled, true);
-  const globalLock = lockBool(settings.globalLock, false);
-  const globalHash = typeof settings.globalHash === "string" ? settings.globalHash : "";
-  const hasGlobalPassword = globalHash.length > 0;
-  const workspaceLock = lockBool(settings.workspaceLock, false);
-  const sessionLock = lockBool(settings.sessionLock, false);
-  const autoLockMinutes = Math.round(lockClamp(lockNum(settings.autoLockMinutes, 0), 0, 1440));
-  const scheduleEnabled = lockBool(settings.scheduleEnabled, false);
-  const scheduleStart = typeof settings.scheduleStart === "string" && settings.scheduleStart ? settings.scheduleStart : "22:00";
-  const scheduleEnd = typeof settings.scheduleEnd === "string" && settings.scheduleEnd ? settings.scheduleEnd : "07:00";
-  const allowRemote = lockBool(settings.allowRemoteWhileLocked, true);
-  const blurRadius = Math.round(lockClamp(lockNum(settings.blurRadius, 18), 0, 40));
-  const hideContent = lockBool(settings.hideContentWhileLocked, false);
-
   const targets = lockTargetList(state);
-  const selectable = lockSettingsSelectable(engine);
+
+  const noticePair = React.useState(null);
+  const notice = noticePair[0];
+  const setNotice = noticePair[1];
+  const busyPair = React.useState("");
+  const busyField = busyPair[0];
+  const setBusyField = busyPair[1];
+  const globalOpenPair = React.useState(false);
+  const globalOpen = globalOpenPair[0];
+  const setGlobalOpen = globalOpenPair[1];
+  const globalPwPair = React.useState("");
+  const globalPw = globalPwPair[0];
+  const setGlobalPw = globalPwPair[1];
+  const globalPw2Pair = React.useState("");
+  const globalPw2 = globalPw2Pair[0];
+  const setGlobalPw2 = globalPw2Pair[1];
+  const globalBusyPair = React.useState(false);
+  const globalBusy = globalBusyPair[0];
+  const setGlobalBusy = globalBusyPair[1];
+  const globalMsgPair = React.useState(null);
+  const globalMsg = globalMsgPair[0];
+  const setGlobalMsg = globalMsgPair[1];
+  const formPair = React.useState(null);
+  const form = formPair[0];
+  const setForm = formPair[1];
+  const targetBusyPair = React.useState(false);
+  const targetBusy = targetBusyPair[0];
+  const setTargetBusy = targetBusyPair[1];
+  const targetMsgPair = React.useState(null);
+  const targetMsg = targetMsgPair[0];
+  const setTargetMsg = targetMsgPair[1];
+  const removeBusyPair = React.useState("");
+  const removeBusy = removeBusyPair[0];
+  const setRemoveBusy = removeBusyPair[1];
+  const blurDraftPair = React.useState(null);
+  const blurDraft = blurDraftPair[0];
+  const setBlurDraft = blurDraftPair[1];
+  const autoDraftPair = React.useState(null);
+  const autoDraft = autoDraftPair[0];
+  const setAutoDraft = autoDraftPair[1];
+  const pickPair = React.useState("");
+  const pickWorkspace = pickPair[0];
+  const setPickWorkspace = pickPair[1];
+  const pickSessionPair = React.useState("");
+  const pickSession = pickSessionPair[0];
+  const setPickSession = pickSessionPair[1];
+
+  const ready = !!(state && state.ready === true);
+  const readOnly = !lockSettingsWritable(engine, state);
+  const hasGlobal = lockSettingsHasGlobal(engine, settings);
+  const canUseGlobal = hasGlobal && !!(engine && typeof engine.setTargetGlobalPassword === "function");
   const activeTarget = lockSettingsActiveTarget(engine);
-  const noPasswordsAtAll = !hasGlobalPassword && targets.length === 0;
+  const selectable = lockSettingsSelectable(engine);
+  const autoMinutes = Math.round(lockSettingsNumber(settings.autoLockMinutes, 0, 0, 1440));
+  const autoValue = autoDraft === null ? String(autoMinutes) : autoDraft;
+  const blurRadius = Math.round(lockSettingsNumber(settings.blurRadius, 18, 0, 60));
+  const blurShown = blurDraft === null ? blurRadius : blurDraft;
+  const scheduleEnabled = settings.scheduleEnabled === true;
+  const scheduleStart = lockSettingsTime(settings.scheduleStart, "22:00");
+  const scheduleEnd = lockSettingsTime(settings.scheduleEnd, "07:00");
 
-  function flashGlobal(kind, key, params) {
-    setGlobalMsg({ kind: kind, text: t(key, params) });
-  }
+  const flash = function (type, key, params) {
+    setNotice({ type: type === "ok" ? "ok" : "err", key: key, params: params || null });
+  };
 
-  function flashTarget(kind, key, params) {
-    setTargetMsg({ kind: kind, text: t(key, params) });
-  }
-
-  function saveField(field, value) {
-    if (!writable) return;
+  const commitField = function (field, value) {
     if (!engine || typeof engine.setField !== "function") {
-      setGlobalMsg({ kind: "error", text: t("saveFailed") });
-      return;
+      flash("err", "saveFailed");
+      return Promise.resolve(false);
     }
-    let result;
+    let operation;
     try {
-      result = engine.setField(field, value);
+      operation = engine.setField(field, value);
     } catch (error) {
-      setGlobalMsg({ kind: "error", text: t("saveFailed") });
-      return;
+      flash("err", "saveFailed");
+      return Promise.resolve(false);
     }
-    Promise.resolve(result).then(function (ok) {
-      if (ok === false) setGlobalMsg({ kind: "error", text: t("saveFailed") });
-    }, function () {
-      setGlobalMsg({ kind: "error", text: t("saveFailed") });
+    return Promise.resolve(operation).then(function (result) {
+      if (result === false) flash("err", "saveFailed");
+      return result !== false;
+    }).catch(function () {
+      flash("err", "saveFailed");
+      return false;
     });
-  }
+  };
 
-  function openGlobalForm() {
-    if (!writable) return;
-    setGlobalPw("");
-    setGlobalPw2("");
+  const commitFieldBusy = function (field, value) {
+    setBusyField(field);
+    const done = function () {
+      setBusyField("");
+    };
+    return commitField(field, value).then(done, done);
+  };
+
+  const toggleField = function (field, fallback) {
+    if (readOnly) return;
+    commitFieldBusy(field, !lockBool(settings[field], fallback));
+  };
+
+  const openGlobalForm = function () {
     setGlobalMsg(null);
-    setGlobalForm(true);
-  }
-
-  function cancelGlobalForm() {
     setGlobalPw("");
     setGlobalPw2("");
-    setGlobalForm(false);
-  }
+    setGlobalOpen(true);
+  };
 
-  function saveGlobalPassword() {
-    if (!writable || globalBusy) return;
-    if (!engine || typeof engine.setGlobalPassword !== "function") {
-      flashGlobal("error", "saveFailed");
+  const closeGlobalForm = function () {
+    if (globalBusy) return;
+    setGlobalOpen(false);
+    setGlobalMsg(null);
+    setGlobalPw("");
+    setGlobalPw2("");
+  };
+
+  const submitGlobalPassword = function () {
+    if (readOnly || globalBusy) return;
+    const check = lockSettingsValidate(globalPw, globalPw2, LOCK_SETTINGS_MIN_PASSWORD);
+    if (!check.ok) {
+      setGlobalMsg({ type: "err", key: check.key, params: check.params });
       return;
     }
-    const validation = lockValidatePassword(globalPw, globalPw2, 4);
-    if (!validation.ok) {
-      flashGlobal("error", validation.key, validation.params);
-      return;
-    }
+    const hadGlobal = hasGlobal;
     setGlobalBusy(true);
     setGlobalMsg(null);
-    const wasSet = hasGlobalPassword;
-    let promise;
+    let operation;
     try {
-      promise = engine.setGlobalPassword(globalPw);
+      operation = engine && typeof engine.setGlobalPassword === "function"
+        ? engine.setGlobalPassword(globalPw)
+        : Promise.resolve(false);
     } catch (error) {
       setGlobalBusy(false);
-      flashGlobal("error", "saveFailed");
+      setGlobalMsg({ type: "err", key: "hashFailed" });
       return;
     }
-    Promise.resolve(promise).then(function () {
+    Promise.resolve(operation).then(function (result) {
       setGlobalBusy(false);
+      if (result === false) {
+        setGlobalMsg({ type: "err", key: "saveFailed" });
+        return;
+      }
+      setGlobalOpen(false);
       setGlobalPw("");
       setGlobalPw2("");
-      setGlobalForm(false);
-      flashGlobal("success", wasSet ? "passwordChanged" : "passwordSet");
-    }, function () {
+      flash("ok", hadGlobal ? "passwordChanged" : "passwordSet");
+    }).catch(function () {
       setGlobalBusy(false);
-      flashGlobal("error", "saveFailed");
+      setGlobalMsg({ type: "err", key: "hashFailed" });
     });
-  }
+  };
 
-  function removeGlobalPassword() {
-    if (!writable || globalBusy) return;
-    if (!engine || typeof engine.setGlobalPassword !== "function") {
-      flashGlobal("error", "saveFailed");
-      return;
-    }
+  const removeGlobalPassword = function () {
+    if (readOnly || globalBusy || !engine || typeof engine.setGlobalPassword !== "function") return;
     setGlobalBusy(true);
     setGlobalMsg(null);
-    let promise;
+    let operation;
     try {
-      promise = engine.setGlobalPassword("");
+      operation = engine.setGlobalPassword("");
     } catch (error) {
       setGlobalBusy(false);
-      flashGlobal("error", "saveFailed");
+      flash("err", "saveFailed");
       return;
     }
-    Promise.resolve(promise).then(function () {
+    Promise.resolve(operation).then(function (result) {
       setGlobalBusy(false);
-      setGlobalForm(false);
-      flashGlobal("success", "passwordRemoved");
-    }, function () {
+      if (result === false) {
+        flash("err", "saveFailed");
+        return;
+      }
+      setGlobalOpen(false);
+      flash("ok", "passwordRemoved");
+    }).catch(function () {
       setGlobalBusy(false);
-      flashGlobal("error", "saveFailed");
+      flash("err", "saveFailed");
     });
-  }
+  };
 
-  function lockNow() {
-    if (!engine || typeof engine.lockNow !== "function") {
-      flashGlobal("error", "saveFailed");
-      return;
-    }
-    try {
-      engine.lockNow("manual");
-    } catch (error) {
-      flashGlobal("error", "saveFailed");
-    }
-  }
+  const runLockNow = function () {
+    if (readOnly) return;
+    const locked = lockSettingsTry(function () {
+      if (!engine || typeof engine.lockNow !== "function") return false;
+      return engine.lockNow("manual") !== false;
+    }, false);
+    if (!locked) flash("err", hasGlobal || targets.length > 0 ? "lockUnavailable" : "globalNotConfigured");
+  };
 
-  function openTargetForm(kind, id, label) {
-    if (!writable) return;
-    const cleanId = id === undefined || id === null ? "" : String(id);
-    if (!cleanId) return;
-    setTargetForm({ kind: kind, id: cleanId, label: label ? String(label) : cleanId });
-    setTargetPw("");
-    setTargetPw2("");
+  const findTargetEntry = function (kind, id) {
+    for (let index = 0; index < targets.length; index += 1) {
+      if (targets[index].kind === kind && targets[index].id === id) return targets[index];
+    }
+    return null;
+  };
+
+  const openTargetForm = function (kind, id, label) {
+    if (readOnly || id === undefined || id === null || id === "") return;
+    const existing = findTargetEntry(kind, String(id));
     setTargetMsg(null);
-  }
+    setForm({
+      kind: kind === "session" ? "session" : "workspace",
+      id: String(id),
+      label: label ? String(label) : String(id),
+      mode: existing && existing.useGlobal && canUseGlobal ? "global" : "own",
+      pw: "",
+      pw2: "",
+    });
+  };
 
-  function cancelTargetForm() {
-    setTargetForm(null);
-    setTargetPw("");
-    setTargetPw2("");
-    setPickWorkspace("");
-    setPickSession("");
-  }
+  const closeTargetForm = function () {
+    if (targetBusy) return;
+    setForm(null);
+    setTargetMsg(null);
+  };
 
-  function saveTargetPassword() {
-    if (!writable || targetBusy || !targetForm) return;
-    if (!engine || typeof engine.setTargetPassword !== "function") {
-      flashTarget("error", "saveFailed");
+  const setFormMode = function (mode) {
+    if (!form) return;
+    if (mode === "global" && !canUseGlobal) return;
+    setTargetMsg(null);
+    setForm({
+      kind: form.kind,
+      id: form.id,
+      label: form.label,
+      mode: mode === "global" ? "global" : "own",
+      pw: "",
+      pw2: "",
+    });
+  };
+
+  const updateFormPassword = function (field, value) {
+    if (!form) return;
+    setForm({
+      kind: form.kind,
+      id: form.id,
+      label: form.label,
+      mode: form.mode,
+      pw: field === "pw" ? value : form.pw,
+      pw2: field === "pw2" ? value : form.pw2,
+    });
+  };
+
+  // Saving a target password turns on the master switch of its scope;
+  // otherwise the freshly saved password would silently do nothing because
+  // both scope switches default to off.
+  const enableTargetScope = function (kind) {
+    try {
+      if (!engine || typeof engine.setField !== "function" || typeof engine.getState !== "function") return null;
+      const snapshot = engine.getState() || {};
+      const settings = snapshot.settings || {};
+      const field = kind === "workspace" ? "workspaceLock" : "sessionLock";
+      if (settings[field] === true) return null;
+      return engine.setField(field, true);
+    } catch (error) {
+      return null;
+    }
+  };
+
+  const submitTargetPassword = function () {
+    if (!form || readOnly || targetBusy) return;
+    const currentForm = form;
+    if (currentForm.mode === "global") {
+      if (!canUseGlobal || typeof engine.setTargetGlobalPassword !== "function") {
+        setTargetMsg({ type: "err", key: "useGlobalUnavailable" });
+        return;
+      }
+      setTargetBusy(true);
+      setTargetMsg(null);
+      let operation;
+      try {
+        operation = engine.setTargetGlobalPassword(currentForm.kind, currentForm.id, currentForm.label);
+      } catch (error) {
+        setTargetBusy(false);
+        setTargetMsg({ type: "err", key: "saveFailed" });
+        return;
+      }
+      Promise.resolve(operation).then(function (result) {
+        setTargetBusy(false);
+        if (result === false) {
+          setTargetMsg({ type: "err", key: "saveFailed" });
+          return;
+        }
+        setForm(null);
+        const scopeOp = enableTargetScope(currentForm.kind);
+        const done = function () {
+          flash("ok", "useGlobalSaved", {
+            kind: t(currentForm.kind === "workspace" ? "targetKindWorkspace" : "targetKindSession"),
+          });
+        };
+        if (scopeOp && typeof scopeOp.then === "function") scopeOp.then(done, done);
+        else done();
+      }).catch(function () {
+        setTargetBusy(false);
+        setTargetMsg({ type: "err", key: "saveFailed" });
+      });
       return;
     }
-    const validation = lockValidatePassword(targetPw, targetPw2, 4);
-    if (!validation.ok) {
-      flashTarget("error", validation.key, validation.params);
+    const check = lockSettingsValidate(currentForm.pw, currentForm.pw2, LOCK_SETTINGS_MIN_PASSWORD);
+    if (!check.ok) {
+      setTargetMsg({ type: "err", key: check.key, params: check.params });
       return;
     }
+    const existing = findTargetEntry(currentForm.kind, currentForm.id);
     setTargetBusy(true);
     setTargetMsg(null);
-    let promise;
+    let operation;
     try {
-      promise = engine.setTargetPassword(targetForm.kind, targetForm.id, targetForm.label, targetPw);
+      operation = engine.setTargetPassword(currentForm.kind, currentForm.id, currentForm.label, currentForm.pw);
     } catch (error) {
       setTargetBusy(false);
-      flashTarget("error", "saveFailed");
+      setTargetMsg({ type: "err", key: "hashFailed" });
       return;
     }
-    Promise.resolve(promise).then(function () {
+    Promise.resolve(operation).then(function (result) {
       setTargetBusy(false);
-      setTargetForm(null);
-      setTargetPw("");
-      setTargetPw2("");
-      setPickWorkspace("");
-      setPickSession("");
-      flashTarget("success", "targetAdded");
-    }, function () {
+      if (result === false) {
+        setTargetMsg({ type: "err", key: "saveFailed" });
+        return;
+      }
+      setForm(null);
+      const scopeOp = enableTargetScope(currentForm.kind);
+      const done = function () {
+        flash("ok", existing ? "passwordChanged" : "targetAdded");
+      };
+      if (scopeOp && typeof scopeOp.then === "function") scopeOp.then(done, done);
+      else done();
+    }).catch(function () {
       setTargetBusy(false);
-      flashTarget("error", "saveFailed");
+      setTargetMsg({ type: "err", key: "hashFailed" });
     });
-  }
+  };
 
-  function removeTarget(target) {
-    if (!writable || !target) return;
-    if (!engine || typeof engine.removeTarget !== "function") {
-      flashTarget("error", "saveFailed");
-      return;
-    }
-    let result;
+  const removeTargetEntry = function (kind, id) {
+    if (readOnly || !engine || typeof engine.removeTarget !== "function") return;
+    const key = kind + ":" + id;
+    setRemoveBusy(key);
+    let operation;
     try {
-      result = engine.removeTarget(target.kind, target.id);
+      operation = engine.removeTarget(kind, id);
     } catch (error) {
-      flashTarget("error", "saveFailed");
+      setRemoveBusy("");
+      flash("err", "saveFailed");
       return;
     }
-    Promise.resolve(result).then(function () {
-      flashTarget("success", "targetRemoved");
-    }, function () {
-      flashTarget("error", "saveFailed");
+    Promise.resolve(operation).then(function (result) {
+      setRemoveBusy("");
+      if (result === false) {
+        flash("err", "saveFailed");
+        return;
+      }
+      if (form && form.kind === kind && form.id === id) setForm(null);
+      flash("ok", "targetRemoved");
+    }).catch(function () {
+      setRemoveBusy("");
+      flash("err", "saveFailed");
     });
-  }
+  };
 
-  function changeAutoLock(event) {
-    const raw = event && event.target ? event.target.value : "";
-    saveField("autoLockMinutes", Math.round(lockClamp(lockNum(raw, 0), 0, 1440)));
-  }
+  const handlePick = function (kind, value) {
+    if (kind === "workspace") setPickWorkspace("");
+    else setPickSession("");
+    if (!value) return;
+    const list = kind === "workspace" ? selectable.workspaces : selectable.sessions;
+    for (let index = 0; index < list.length; index += 1) {
+      if (list[index].id === value) {
+        openTargetForm(kind, list[index].id, list[index].label);
+        return;
+      }
+    }
+  };
 
-  function changeBlur(event) {
-    const raw = event && event.target ? event.target.value : blurRadius;
-    setBlurDraft(Math.round(lockClamp(lockNum(raw, blurRadius), 0, 40)));
-  }
-
-  function commitBlur() {
+  const commitBlur = function () {
     if (blurDraft === null) return;
-    const value = blurDraft;
+    const value = Math.round(lockClamp(blurDraft, 0, 60));
     setBlurDraft(null);
-    saveField("blurRadius", value);
-  }
+    commitFieldBusy("blurRadius", value);
+  };
+
+  const commitAutoLock = function () {
+    if (autoDraft === null) return;
+    const value = Math.round(lockClamp(autoDraft, 0, 1440));
+    setAutoDraft(null);
+    commitFieldBusy("autoLockMinutes", value);
+  };
+
+  const button = function (label, variant, onClick, disabled, title, key) {
+    const className = "dsh-lp-btn"
+      + (variant === "primary" ? " dsh-lp-btn-primary"
+        : variant === "danger" ? " dsh-lp-btn-danger"
+          : " dsh-lp-btn-secondary")
+      + (variant === "danger" ? " dsh-lp-btn-sm" : "");
+    return h("button", {
+      key: key || label,
+      type: "button",
+      className: className,
+      onClick: onClick,
+      disabled: disabled === true,
+      title: typeof title === "string" ? title : undefined,
+    }, label);
+  };
+
+  const passwordInput = function (value, onChange, placeholder, disabled, key) {
+    return h("input", {
+      key: key,
+      className: "dsh-lp-input",
+      type: "password",
+      autoComplete: "new-password",
+      placeholder: placeholder,
+      "aria-label": placeholder,
+      value: value,
+      disabled: disabled === true,
+      onChange: onChange,
+    });
+  };
+
+  const timeInput = function (value, onChange, disabled, key) {
+    return h("input", {
+      key: key,
+      className: "dsh-lp-input dsh-lp-time",
+      type: "time",
+      value: value,
+      disabled: disabled === true,
+      onChange: onChange,
+    });
+  };
+
+  const head = h("header", { className: "dsh-lp-head" },
+    h("h2", { className: "dsh-lp-title" }, t("title")),
+    h("p", { className: "dsh-lp-sub" }, t("subtitle"))
+  );
 
   if (!ready) {
-    return h("div", { className: "dsh-lock-section" }, h("p", { className: "dsh-lock-notice" }, t("notReady")));
+    return h("div", { className: "dsh-lp-root" }, head, h("p", { className: "dsh-lp-loading" }, t("notReady")));
   }
 
-  function renderGlobalGroup() {
-    const rows = [];
-    rows.push(
-      h(LockRow, {
-        key: "global-lock",
-        label: t("globalLockLabel"),
-        desc: t("globalHint"),
-        children: h(LockSwitch, {
-          checked: globalLock,
-          disabled: disabled || !hasGlobalPassword,
-          label: t("globalLockLabel"),
-          onChange: function (checked) {
-            saveField("globalLock", checked);
-          },
-        }),
-      }),
-    );
-    rows.push(h(LockMsg, { key: "global-msg", msg: globalMsg }));
-    if (!hasGlobalPassword) {
-      rows.push(
-        h(
-          "div",
-          { className: "dsh-lock-block", key: "global-set" },
-          h("p", { className: "dsh-lock-row-desc" }, t("globalNotConfigured")),
-          h(
-                "div",
-                { className: "dsh-lock-form" },
-                h("p", { className: "dsh-lock-form-title" }, t("globalSet")),
-                h(
-                  "div",
-                  { className: "dsh-lock-fields" },
-                  h("input", {
-                    className: "dsh-lock-input",
-                    type: "password",
-                    autoComplete: "new-password",
-                    placeholder: t("password"),
-                    "aria-label": t("password"),
-                    value: globalPw,
-                    disabled: disabled || globalBusy,
-                    onChange: function (event) {
-                      setGlobalPw(event && event.target ? String(event.target.value) : "");
-                    },
-                  }),
-                  h("input", {
-                    className: "dsh-lock-input",
-                    type: "password",
-                    autoComplete: "new-password",
-                    placeholder: t("confirm"),
-                    "aria-label": t("confirm"),
-                    value: globalPw2,
-                    disabled: disabled || globalBusy,
-                    onChange: function (event) {
-                      setGlobalPw2(event && event.target ? String(event.target.value) : "");
-                    },
-                  }),
-                ),
-                h(
-                  "div",
-                  { className: "dsh-lock-actions" },
-                  h(
-                    "button",
-                    {
-                      className: "dsh-lock-btn dsh-lock-btn-primary",
-                      type: "button",
-                      disabled: disabled || globalBusy,
-                      onClick: saveGlobalPassword,
-                    },
-                    globalBusy ? t("verifying") : t("globalSet"),
-                  ),
-                ),
-          ),
-        ),
-      );
-    } else {
-      rows.push(
-        h(
-          "div",
-          { className: "dsh-lock-block", key: "global-manage" },
-          globalForm
-            ? h(
-                "div",
-                { className: "dsh-lock-form" },
-                h("p", { className: "dsh-lock-form-title" }, t("globalChange")),
-                h(
-                  "div",
-                  { className: "dsh-lock-fields" },
-                  h("input", {
-                    className: "dsh-lock-input",
-                    type: "password",
-                    autoComplete: "new-password",
-                    placeholder: t("password"),
-                    "aria-label": t("password"),
-                    value: globalPw,
-                    disabled: disabled || globalBusy,
-                    onChange: function (event) {
-                      setGlobalPw(event && event.target ? String(event.target.value) : "");
-                    },
-                  }),
-                  h("input", {
-                    className: "dsh-lock-input",
-                    type: "password",
-                    autoComplete: "new-password",
-                    placeholder: t("confirm"),
-                    "aria-label": t("confirm"),
-                    value: globalPw2,
-                    disabled: disabled || globalBusy,
-                    onChange: function (event) {
-                      setGlobalPw2(event && event.target ? String(event.target.value) : "");
-                    },
-                  }),
-                ),
-                h(
-                  "div",
-                  { className: "dsh-lock-actions" },
-                  h(
-                    "button",
-                    {
-                      className: "dsh-lock-btn dsh-lock-btn-primary",
-                      type: "button",
-                      disabled: disabled || globalBusy,
-                      onClick: saveGlobalPassword,
-                    },
-                    globalBusy ? t("verifying") : t("save"),
-                  ),
-                  h(
-                    "button",
-                    {
-                      className: "dsh-lock-btn",
-                      type: "button",
-                      disabled: globalBusy,
-                      onClick: cancelGlobalForm,
-                    },
-                    t("cancel"),
-                  ),
-                ),
-                h(LockMsg, { msg: globalMsg && globalMsg.kind === "error" ? globalMsg : null }),
-              )
-            : h(
-                "div",
-                { className: "dsh-lock-actions" },
-                h(
-                  "button",
-                  { className: "dsh-lock-btn", type: "button", disabled: disabled, onClick: openGlobalForm },
-                  t("globalChange"),
-                ),
-                h(
-                  "button",
-                  { className: "dsh-lock-btn dsh-lock-btn-danger", type: "button", disabled: disabled || globalBusy, onClick: removeGlobalPassword },
-                  t("globalRemove"),
-                ),
-                h(
-                  "button",
-                  { className: "dsh-lock-btn", type: "button", disabled: disabled || noPasswordsAtAll, onClick: lockNow },
-                  t("lockNow"),
-                ),
-                h(LockMsg, { msg: globalMsg ? globalMsg : null }),
-              ),
-        ),
-      );
-    }
-    return h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("globalTitle") },
-      h("h3", { className: "dsh-lock-group-title" }, t("globalTitle")),
-      rows,
-    );
-  }
+  const globalStatus = h("div", { className: "dsh-lp-inline" },
+    hasGlobal ? h(LockSettingsBadge, { key: "badge", tone: "ok" }, t("badgeSet")) : null,
+    globalOpen ? null : (hasGlobal
+      ? [
+          button(t("globalChange"), "secondary", openGlobalForm, readOnly || globalBusy, t("globalChange"), "change"),
+          button(t("globalRemove"), "danger", removeGlobalPassword, readOnly || globalBusy, t("globalRemove"), "remove"),
+        ]
+      : [button(t("globalSet"), "primary", openGlobalForm, readOnly, t("globalSet"), "set")]),
+    globalOpen ? null : button(t("lockNow"), "secondary", runLockNow, readOnly || (!hasGlobal && targets.length === 0), t("lockNowHint"), "locknow")
+  );
 
-  function renderTargetsGroup() {
-    const children = [];
-    children.push(
-      h(LockRow, {
-        key: "targets-workspace",
-        label: t("targetsWorkspace"),
-        desc: t("workspaceLabel"),
-        children: h(LockSwitch, {
-          checked: workspaceLock,
-          disabled: disabled,
-          label: t("targetsWorkspace"),
-          onChange: function (checked) {
-            saveField("workspaceLock", checked);
-          },
-        }),
-      }),
-      h(LockRow, {
-        key: "targets-session",
-        label: t("targetsSession"),
-        desc: t("sessionLabel"),
-        children: h(LockSwitch, {
-          checked: sessionLock,
-          disabled: disabled,
-          label: t("targetsSession"),
-          onChange: function (checked) {
-            saveField("sessionLock", checked);
-          },
-        }),
-      }),
-    );
-
-    children.push(
-      h(
-        "div",
-        { className: "dsh-lock-block", key: "targets-current" },
-        activeTarget
-          ? h(
-              "p",
-              { className: "dsh-lock-row-desc" },
-              t("currentTarget", { label: activeTarget.label }),
-            )
-          : h("p", { className: "dsh-lock-row-desc" }, t("noActiveTarget")),
-        h(
-          "div",
-          { className: "dsh-lock-actions" },
-          h(
-            "button",
-            {
-              className: "dsh-lock-btn",
-              type: "button",
-              disabled: disabled || !activeTarget || activeTarget.kind !== "workspace",
-              onClick: function () {
-                if (activeTarget && activeTarget.kind === "workspace") openTargetForm("workspace", activeTarget.id, activeTarget.label);
-              },
-            },
-            t("setForCurrentWorkspace"),
-          ),
-          h(
-            "button",
-            {
-              className: "dsh-lock-btn",
-              type: "button",
-              disabled: disabled || !activeTarget || activeTarget.kind !== "session",
-              onClick: function () {
-                if (activeTarget && activeTarget.kind === "session") openTargetForm("session", activeTarget.id, activeTarget.label);
-              },
-            },
-            t("setForCurrentSession"),
-          ),
-        ),
-      ),
-    );
-
-    const pickers = [];
-    if (selectable.workspaces.length > 0) {
-      pickers.push(
-        h(
-          "div",
-          { className: "dsh-lock-inline", key: "picker-workspace" },
-          h("span", { className: "dsh-lock-tag" }, t("workspaceLabel")),
-          h(
-            "select",
-            {
-              className: "dsh-lock-input dsh-lock-input-select",
-              value: pickWorkspace,
-              disabled: disabled,
-              "aria-label": t("selectWorkspace"),
-              onChange: function (event) {
-                const id = event && event.target ? String(event.target.value) : "";
-                setPickWorkspace(id);
-                if (!id) return;
-                for (let i = 0; i < selectable.workspaces.length; i += 1) {
-                  const item = selectable.workspaces[i];
-                  if (item && String(item.id) === id) {
-                    openTargetForm("workspace", item.id, item.label ? String(item.label) : id);
-                    return;
-                  }
-                }
-              },
-            },
-            h("option", { value: "" }, t("selectWorkspace")),
-            selectable.workspaces.map(function (item) {
-              if (!item || item.id === undefined || item.id === null) return null;
-              const id = String(item.id);
-              const label = item.label ? String(item.label) : id;
-              return h(
-                "option",
-                { key: "ws:" + id, value: id },
-                label + (item.locked ? " (" + t("targetHasPassword") + ")" : ""),
-              );
-            }),
-          ),
-        ),
-      );
-    }
-    if (selectable.sessions.length > 0) {
-      pickers.push(
-        h(
-          "div",
-          { className: "dsh-lock-inline", key: "picker-session" },
-          h("span", { className: "dsh-lock-tag" }, t("sessionLabel")),
-          h(
-            "select",
-            {
-              className: "dsh-lock-input dsh-lock-input-select",
-              value: pickSession,
-              disabled: disabled,
-              "aria-label": t("selectSession"),
-              onChange: function (event) {
-                const id = event && event.target ? String(event.target.value) : "";
-                setPickSession(id);
-                if (!id) return;
-                for (let i = 0; i < selectable.sessions.length; i += 1) {
-                  const item = selectable.sessions[i];
-                  if (item && String(item.id) === id) {
-                    openTargetForm("session", item.id, item.label ? String(item.label) : id);
-                    return;
-                  }
-                }
-              },
-            },
-            h("option", { value: "" }, t("selectSession")),
-            selectable.sessions.map(function (item) {
-              if (!item || item.id === undefined || item.id === null) return null;
-              const id = String(item.id);
-              const label = item.label ? String(item.label) : id;
-              return h(
-                "option",
-                { key: "ss:" + id, value: id },
-                label + (item.locked ? " (" + t("targetHasPassword") + ")" : ""),
-              );
-            }),
-          ),
-        ),
-      );
-    }
-    if (pickers.length > 0) {
-      children.push(
-        h(
-          "div",
-          { className: "dsh-lock-block", key: "targets-pickers" },
-          h("div", { className: "dsh-lock-block-head" }, h("div", { className: "dsh-lock-row-label" }, t("setTargetPassword"))),
-          pickers,
-        ),
-      );
-    }
-
-    const tableRows = targets.map(function (target) {
-      return h(
-        "tr",
-        { key: target.key },
-        h("td", null, target.label),
-        h(
-          "td",
-          null,
-          target.kind === "workspace" ? t("workspaceLabel") : t("sessionLabel"),
-        ),
-        h("td", { className: "dsh-lock-mono" }, target.id),
-        h(
-          "td",
-          { style: { textAlign: "right" } },
-          h(
-            "button",
-            {
-              className: "dsh-lock-btn dsh-lock-btn-danger",
-              type: "button",
-              disabled: disabled,
-              onClick: function () {
-                removeTarget(target);
-              },
-            },
-            t("remove"),
-          ),
-        ),
-      );
-    });
-
-    children.push(
-      h(
-        "div",
-        { className: "dsh-lock-block", key: "targets-table" },
-        h("div", { className: "dsh-lock-block-head" }, h("div", { className: "dsh-lock-row-label" }, t("targetsConfigured"))),
-        targets.length === 0
-          ? h("p", { className: "dsh-lock-row-desc" }, t("targetsEmpty"))
-          : h(
-              "table",
-              { className: "dsh-lock-table" },
-              h(
-                "thead",
-                null,
-                h(
-                  "tr",
-                  null,
-                  h("th", null, t("targetLabel")),
-                  h("th", null, t("targetKind")),
-                  h("th", null, t("targetId")),
-                  h("th", { style: { textAlign: "right" } }, ""),
-                ),
-              ),
-              h("tbody", null, tableRows),
-            ),
-      ),
-    );
-
-    if (targetForm) {
-      children.push(
-        h(
-          "div",
-          { className: "dsh-lock-block", key: "targets-form" },
-          h(
-            "div",
-            { className: "dsh-lock-form" },
-            h("p", { className: "dsh-lock-form-title" }, t("targetFormTitle", { label: targetForm.label })),
-            h(
-              "div",
-              { className: "dsh-lock-fields" },
-              h("input", {
-                className: "dsh-lock-input",
-                type: "password",
-                autoComplete: "new-password",
-                placeholder: t("password"),
-                "aria-label": t("password"),
-                value: targetPw,
-                disabled: disabled || targetBusy,
-                onChange: function (event) {
-                  setTargetPw(event && event.target ? String(event.target.value) : "");
-                },
-              }),
-              h("input", {
-                className: "dsh-lock-input",
-                type: "password",
-                autoComplete: "new-password",
-                placeholder: t("confirm"),
-                "aria-label": t("confirm"),
-                value: targetPw2,
-                disabled: disabled || targetBusy,
-                onChange: function (event) {
-                  setTargetPw2(event && event.target ? String(event.target.value) : "");
-                },
-              }),
-            ),
-            h(
-              "div",
-              { className: "dsh-lock-actions" },
-              h(
-                "button",
-                {
-                  className: "dsh-lock-btn dsh-lock-btn-primary",
-                  type: "button",
-                  disabled: disabled || targetBusy,
-                  onClick: saveTargetPassword,
-                },
-                targetBusy ? t("verifying") : t("save"),
-              ),
-              h(
-                "button",
-                { className: "dsh-lock-btn", type: "button", disabled: targetBusy, onClick: cancelTargetForm },
-                t("cancel"),
-              ),
-            ),
-            h(LockMsg, { msg: targetMsg }),
-          ),
-        ),
-      );
-    } else if (targetMsg) {
-      children.push(h("div", { className: "dsh-lock-block", key: "targets-msg" }, h(LockMsg, { msg: targetMsg })));
-    }
-
-    return h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("targetsTitle") },
-      h("h3", { className: "dsh-lock-group-title" }, t("targetsTitle")),
-      children,
-    );
-  }
-
-  return h(
-    "div",
-    { className: "dsh-lock-section" },
-    h(
-      "div",
-      { className: "dsh-lock-head" },
-      h("h2", { className: "dsh-lock-head-title" }, t("title")),
-      h("p", { className: "dsh-lock-head-sub" }, t("subtitle")),
+  const globalPanel = globalOpen ? h("div", { key: "global-panel", className: "dsh-lp-panel" },
+    h("p", { className: "dsh-lp-panel-title" }, hasGlobal ? t("globalChange") : t("globalSet")),
+    h("p", { className: "dsh-lp-panel-hint" }, t("targetFormPasswordHint", { min: LOCK_SETTINGS_MIN_PASSWORD })),
+    h("div", { className: "dsh-lp-fields" },
+      passwordInput(globalPw, function (event) {
+        setGlobalPw(event && event.target ? String(event.target.value) : "");
+      }, t("password"), readOnly || globalBusy, "global-pw"),
+      passwordInput(globalPw2, function (event) {
+        setGlobalPw2(event && event.target ? String(event.target.value) : "");
+      }, t("confirm"), readOnly || globalBusy, "global-pw2")
     ),
-    writable ? null : h("p", { className: "dsh-lock-notice" }, t("readOnly")),
-    h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("groupGeneral") },
-      h("h3", { className: "dsh-lock-group-title" }, t("groupGeneral")),
-      h(LockRow, {
+    h(LockSettingsMsg, { msg: globalMsg, t: t }),
+    h("div", { className: "dsh-lp-actions" },
+      button(t("save"), "primary", submitGlobalPassword, readOnly || globalBusy, null, "global-save"),
+      button(t("cancel"), "secondary", closeGlobalForm, globalBusy, null, "global-cancel")
+    )
+  ) : null;
+
+  const generalCard = h(LockSettingsCard, { key: "general", title: t("groupGeneral") },
+    h(LockSettingsRow, {
+      key: "enabled",
+      label: t("enabled"),
+      desc: t("enabledHint"),
+      control: h(LockSettingsSwitch, {
         label: t("enabled"),
-        desc: t("enabledHint"),
-        last: true,
-        children: h(LockSwitch, {
-          checked: enabled,
-          disabled: disabled,
-          label: t("enabled"),
-          onChange: function (checked) {
-            saveField("enabled", checked);
-          },
-        }),
+        checked: settings.enabled !== false,
+        disabled: readOnly || busyField === "enabled",
+        onChange: function () {
+          toggleField("enabled", true);
+        },
       }),
+    })
+  );
+
+  const globalCard = h(LockSettingsCard, {
+    key: "global",
+    title: t("globalTitle"),
+    desc: t("globalHint"),
+  },
+    h(LockSettingsRow, {
+      key: "status",
+      label: t("password"),
+      desc: hasGlobal ? null : t("globalNone"),
+      control: globalStatus,
+    }),
+    h(LockSettingsRow, {
+      key: "startup",
+      label: t("globalLockLabel"),
+      control: h(LockSettingsSwitch, {
+        label: t("globalLockLabel"),
+        checked: settings.globalLock === true,
+        disabled: readOnly || !hasGlobal,
+        onChange: function () {
+          toggleField("globalLock", false);
+        },
+      }),
+    }),
+    globalPanel
+  );
+
+  const targetRows = targets.length === 0
+    ? h("p", { key: "targets-empty", className: "dsh-lp-empty" }, t("targetsEmpty"))
+    : h("div", { key: "targets-list", className: "dsh-lp-targets" }, targets.map(function (target) {
+        return h("div", { key: target.key, className: "dsh-lp-target" },
+          h("span", { className: "dsh-lp-target-label", title: target.label }, target.label),
+          h(LockSettingsBadge, { key: "kind" }, t(target.kind === "workspace" ? "workspaceLabel" : "sessionLabel")),
+          h(LockSettingsBadge, { key: "mode", tone: target.useGlobal ? "brand" : "" },
+            target.useGlobal ? t("usesGlobalBadge") : t("ownPasswordBadge")),
+          button(t("remove"), "danger", function () {
+            removeTargetEntry(target.kind, target.id);
+          }, readOnly || removeBusy === target.key, null, "remove-" + target.key)
+        );
+      }));
+
+  const activeIsWorkspace = !!(activeTarget && activeTarget.kind === "workspace");
+  const activeIsSession = !!(activeTarget && activeTarget.kind === "session");
+  const quickControls = h("div", { className: "dsh-lp-inline" },
+    button(t("setForCurrentWorkspace"), "secondary", function () {
+      if (activeTarget) openTargetForm("workspace", activeTarget.id, activeTarget.label);
+    }, readOnly || !activeIsWorkspace, null, "current-workspace"),
+    button(t("setForCurrentSession"), "secondary", function () {
+      if (activeTarget) openTargetForm("session", activeTarget.id, activeTarget.label);
+    }, readOnly || !activeIsSession, null, "current-session")
+  );
+
+  const optionSuffix = function (item) {
+    if (!item.locked) return "";
+    return " · " + (item.useGlobal ? t("usesGlobalBadge") : t("targetHasPassword"));
+  };
+
+  const pickControls = h("div", { key: "pick-row", className: "dsh-lp-pickrow" },
+    h("select", {
+      key: "pick-workspace",
+      className: "dsh-lp-select",
+      value: pickWorkspace,
+      disabled: readOnly,
+      "aria-label": t("selectWorkspace"),
+      onChange: function (event) {
+        handlePick("workspace", event && event.target ? String(event.target.value) : "");
+      },
+    },
+      h("option", { value: "" }, t("selectWorkspace")),
+      selectable.workspaces.map(function (item) {
+        return h("option", { key: item.kind + ":" + item.id, value: item.id }, item.label + optionSuffix(item));
+      })
     ),
-    renderGlobalGroup(),
-    renderTargetsGroup(),
-    h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("autoLock") },
-      h("h3", { className: "dsh-lock-group-title" }, t("autoLock")),
-      h(LockRow, {
-        label: t("autoLockLabel"),
-        desc: t("autoLockHint"),
-        children: [
-          h("input", {
-            key: "auto-minutes",
-            className: "dsh-lock-input dsh-lock-input-number",
-            type: "number",
-            min: 0,
-            max: 1440,
-            step: 1,
-            value: autoLockMinutes,
-            disabled: disabled,
-            "aria-label": t("autoLockLabel"),
-            onChange: changeAutoLock,
-          }),
-          h("span", { key: "auto-minutes-unit", className: "dsh-lock-row-desc" }, t("minutes")),
-        ],
-      }),
-      h(LockRow, {
-        label: t("schedule"),
-        desc: t("scheduleHint"),
-        children: h(LockSwitch, {
-          checked: scheduleEnabled,
-          disabled: disabled,
-          label: t("schedule"),
-          onChange: function (checked) {
-            saveField("scheduleEnabled", checked);
-          },
-        }),
-      }),
-      h(LockRow, {
-        label: t("scheduleStart"),
-        children: h("input", {
-          className: "dsh-lock-input dsh-lock-input-time",
-          type: "time",
-          value: scheduleStart,
-          disabled: disabled || !scheduleEnabled,
-          "aria-label": t("scheduleStart"),
-          onChange: function (event) {
-            saveField("scheduleStart", event && event.target ? String(event.target.value) : scheduleStart);
-          },
-        }),
-      }),
-      h(LockRow, {
-        label: t("scheduleEnd"),
-        last: true,
-        children: h("input", {
-          className: "dsh-lock-input dsh-lock-input-time",
-          type: "time",
-          value: scheduleEnd,
-          disabled: disabled || !scheduleEnabled,
-          "aria-label": t("scheduleEnd"),
-          onChange: function (event) {
-            saveField("scheduleEnd", event && event.target ? String(event.target.value) : scheduleEnd);
-          },
-        }),
-      }),
+    h("select", {
+      key: "pick-session",
+      className: "dsh-lp-select",
+      value: pickSession,
+      disabled: readOnly,
+      "aria-label": t("selectSession"),
+      onChange: function (event) {
+        handlePick("session", event && event.target ? String(event.target.value) : "");
+      },
+    },
+      h("option", { value: "" }, t("selectSession")),
+      selectable.sessions.map(function (item) {
+        return h("option", { key: item.kind + ":" + item.id, value: item.id },
+          (item.secondary ? item.secondary + " / " : "") + item.label + optionSuffix(item));
+      })
+    )
+  );
+
+  const targetKindText = function (kind) {
+    return t(kind === "workspace" ? "targetKindWorkspace" : "targetKindSession");
+  };
+
+  const targetFormPanel = form ? h("div", { key: "target-panel", className: "dsh-lp-panel" },
+    h("p", { className: "dsh-lp-panel-title" }, t("targetFormTitle", { label: form.label })),
+    h("div", { className: "dsh-lp-seg", role: "group", "aria-label": t("targetFormTitle", { label: form.label }) },
+      h("button", {
+        key: "seg-own",
+        type: "button",
+        className: "dsh-lp-seg-btn",
+        "aria-pressed": form.mode === "own" ? "true" : "false",
+        disabled: targetBusy,
+        onClick: function () {
+          setFormMode("own");
+        },
+      }, t("modeOwn")),
+      h("button", {
+        key: "seg-global",
+        type: "button",
+        className: "dsh-lp-seg-btn",
+        "aria-pressed": form.mode === "global" ? "true" : "false",
+        disabled: targetBusy || !canUseGlobal,
+        onClick: function () {
+          setFormMode("global");
+        },
+      }, t("useGlobalPassword"))
     ),
-    h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("remote") },
-      h("h3", { className: "dsh-lock-group-title" }, t("remote")),
-      h(LockRow, {
+    canUseGlobal ? null : h("p", { key: "global-unavailable", className: "dsh-lp-panel-hint" }, t("useGlobalUnavailable")),
+    form.mode === "global"
+      ? h("p", { className: "dsh-lp-panel-hint" },
+          canUseGlobal
+            ? t("useGlobalPasswordHint", { kind: targetKindText(form.kind) })
+            : t("useGlobalUnavailable"))
+      : h("div", null,
+          h("p", { className: "dsh-lp-panel-hint" }, t("targetFormPasswordHint", { min: LOCK_SETTINGS_MIN_PASSWORD })),
+          h("div", { className: "dsh-lp-fields" },
+            passwordInput(form.pw, function (event) {
+              updateFormPassword("pw", event && event.target ? String(event.target.value) : "");
+            }, t("password"), targetBusy, "target-pw"),
+            passwordInput(form.pw2, function (event) {
+              updateFormPassword("pw2", event && event.target ? String(event.target.value) : "");
+            }, t("confirm"), targetBusy, "target-pw2")
+          )
+        ),
+    h(LockSettingsMsg, { msg: targetMsg, t: t }),
+    h("div", { className: "dsh-lp-actions" },
+      button(t("save"), "primary", submitTargetPassword, targetBusy || (form.mode === "global" && !canUseGlobal), null, "target-save"),
+      button(t("cancel"), "secondary", closeTargetForm, targetBusy, null, "target-cancel")
+    )
+  ) : null;
+
+  const targetsCard = h(LockSettingsCard, {
+    key: "targets",
+    title: t("targetsTitle"),
+    desc: t("targetsHint"),
+  },
+    h(LockSettingsRow, {
+      key: "workspace-lock",
+      label: t("targetsWorkspace"),
+      control: h(LockSettingsSwitch, {
+        label: t("targetsWorkspace"),
+        checked: settings.workspaceLock === true,
+        disabled: readOnly || busyField === "workspaceLock",
+        onChange: function () {
+          toggleField("workspaceLock", false);
+        },
+      }),
+    }),
+    h(LockSettingsRow, {
+      key: "session-lock",
+      label: t("targetsSession"),
+      control: h(LockSettingsSwitch, {
+        label: t("targetsSession"),
+        checked: settings.sessionLock === true,
+        disabled: readOnly || busyField === "sessionLock",
+        onChange: function () {
+          toggleField("sessionLock", false);
+        },
+      }),
+    }),
+    h(LockSettingsRow, {
+      key: "current-target",
+      label: t("currentTargetLabel"),
+      desc: activeTarget ? t("currentTarget", { label: activeTarget.label }) : t("noActiveTarget"),
+      control: quickControls,
+    }),
+    h("div", { key: "pick-sub", className: "dsh-lp-subhead" }, t("pickTargetHint")),
+    pickControls,
+    h("div", { key: "subhead", className: "dsh-lp-subhead" }, t("targetsConfigured")),
+    targetRows,
+    targetFormPanel
+  );
+
+  const autoCard = h(LockSettingsCard, { key: "auto", title: t("autoLock"), desc: t("autoLockHint") },
+    h(LockSettingsRow, {
+      key: "minutes",
+      label: t("autoLockLabel"),
+      control: h("div", { className: "dsh-lp-inline" },
+        h("input", {
+          className: "dsh-lp-input dsh-lp-number",
+          type: "number",
+          min: 0,
+          max: 1440,
+          step: 1,
+          value: autoValue,
+          disabled: readOnly || busyField === "autoLockMinutes",
+          "aria-label": t("autoLockLabel"),
+          onChange: function (event) {
+            setAutoDraft(event && event.target ? String(event.target.value) : "0");
+          },
+          onBlur: commitAutoLock,
+          onKeyDown: function (event) {
+            if (event && event.key === "Enter") {
+              event.preventDefault();
+              commitAutoLock();
+            }
+          },
+        }),
+        h("span", { className: "dsh-lp-unit" }, autoMinutes === 0 && autoDraft === null ? t("autoLockOff") : t("minutes"))
+      ),
+    })
+  );
+
+  const scheduleCard = h(LockSettingsCard, { key: "schedule", title: t("schedule"), desc: t("scheduleHint") },
+    h(LockSettingsRow, {
+      key: "schedule-enable",
+      label: t("scheduleEnableLabel"),
+      control: h(LockSettingsSwitch, {
+        label: t("scheduleEnableLabel"),
+        checked: scheduleEnabled,
+        disabled: readOnly || busyField === "scheduleEnabled",
+        onChange: function () {
+          toggleField("scheduleEnabled", false);
+        },
+      }),
+    }),
+    h(LockSettingsRow, {
+      key: "schedule-start",
+      label: t("scheduleStart"),
+      control: timeInput(scheduleStart, function (event) {
+        commitFieldBusy("scheduleStart", event && event.target ? String(event.target.value) : "22:00");
+      }, readOnly || !scheduleEnabled, "schedule-start"),
+    }),
+    h(LockSettingsRow, {
+      key: "schedule-end",
+      label: t("scheduleEnd"),
+      control: timeInput(scheduleEnd, function (event) {
+        commitFieldBusy("scheduleEnd", event && event.target ? String(event.target.value) : "07:00");
+      }, readOnly || !scheduleEnabled, "schedule-end"),
+    })
+  );
+
+  const remoteCard = h(LockSettingsCard, { key: "remote", title: t("remote") },
+    h(LockSettingsRow, {
+      key: "remote-allow",
+      label: t("remoteLabel"),
+      desc: t("remoteHint"),
+      control: h(LockSettingsSwitch, {
         label: t("remoteLabel"),
-        desc: t("remoteHint"),
-        last: true,
-        children: h(LockSwitch, {
-          checked: allowRemote,
-          disabled: disabled,
-          label: t("remoteLabel"),
-          onChange: function (checked) {
-            saveField("allowRemoteWhileLocked", checked);
+        checked: settings.allowRemoteWhileLocked !== false,
+        disabled: readOnly || busyField === "allowRemoteWhileLocked",
+        onChange: function () {
+          toggleField("allowRemoteWhileLocked", true);
+        },
+      }),
+    })
+  );
+
+  const appearanceCard = h(LockSettingsCard, { key: "appearance", title: t("appearance"), desc: t("appearanceHint") },
+    h(LockSettingsRow, {
+      key: "blur",
+      label: t("blur"),
+      desc: t("blurHint"),
+      control: h("div", { className: "dsh-lp-inline" },
+        h("input", {
+          className: "dsh-lp-range",
+          type: "range",
+          min: 0,
+          max: 60,
+          step: 1,
+          value: blurShown,
+          disabled: readOnly || busyField === "blurRadius",
+          "aria-label": t("blur"),
+          onChange: function (event) {
+            setBlurDraft(Math.round(lockClamp(event && event.target ? event.target.value : 0, 0, 60)));
           },
+          onPointerUp: commitBlur,
+          onMouseUp: commitBlur,
+          onTouchEnd: commitBlur,
+          onKeyUp: commitBlur,
+          onBlur: commitBlur,
         }),
-      }),
-    ),
-    h(
-      "section",
-      { className: "dsh-lock-group", "aria-label": t("appearance") },
-      h("h3", { className: "dsh-lock-group-title" }, t("appearance")),
-      h(LockRow, {
-        label: t("blur"),
-        desc: t("blurHint"),
-        children: [
-          h("input", {
-            key: "blur-range",
-            className: "dsh-lock-range",
-            type: "range",
-            min: 0,
-            max: 40,
-            step: 1,
-            value: blurDraft === null ? blurRadius : blurDraft,
-            disabled: disabled,
-            "aria-label": t("blur"),
-            onChange: changeBlur,
-            onPointerUp: commitBlur,
-            onMouseUp: commitBlur,
-            onTouchEnd: commitBlur,
-            onKeyUp: commitBlur,
-            onBlur: commitBlur,
-          }),
-          h("span", { key: "blur-value", className: "dsh-lock-range-val" }, String(blurDraft === null ? blurRadius : blurDraft) + " px"),
-        ],
-      }),
-      h(LockRow, {
+        h("span", { className: "dsh-lp-value" }, String(blurShown) + "px")
+      ),
+    }),
+    h(LockSettingsRow, {
+      key: "hide",
+      label: t("hideContent"),
+      desc: t("hideContentHint"),
+      control: h(LockSettingsSwitch, {
         label: t("hideContent"),
-        desc: t("hideContentHint"),
-        last: true,
-        children: h(LockSwitch, {
-          checked: hideContent,
-          disabled: disabled,
-          label: t("hideContent"),
-          onChange: function (checked) {
-            saveField("hideContentWhileLocked", checked);
-          },
-        }),
+        checked: settings.hideContentWhileLocked === true,
+        disabled: readOnly || busyField === "hideContentWhileLocked",
+        onChange: function () {
+          toggleField("hideContentWhileLocked", false);
+        },
       }),
-    ),
-    h("p", { className: "dsh-lock-footer" }, t("footer")),
+    })
+  );
+
+  return h("div", { className: "dsh-lp-root" },
+    head,
+    h("div", { className: "dsh-lp-body" },
+      readOnly ? h("div", { className: "dsh-lp-notice dsh-lp-notice-err" }, t("readOnly")) : null,
+      notice ? h("div", {
+        className: "dsh-lp-notice " + (notice.type === "ok" ? "dsh-lp-notice-ok" : "dsh-lp-notice-err"),
+        role: notice.type === "ok" ? "status" : "alert",
+      }, t(notice.key, notice.params)) : null,
+      generalCard,
+      globalCard,
+      targetsCard,
+      autoCard,
+      scheduleCard,
+      remoteCard,
+      appearanceCard,
+      h("p", { className: "dsh-lp-footer" }, t("footer"))
+    )
   );
 }

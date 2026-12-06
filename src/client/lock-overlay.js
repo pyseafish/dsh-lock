@@ -27,6 +27,10 @@ const LOCK_OVERLAY_CSS = [
   "  color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere}",
   ".dsh-lock-target{margin:4px 0 0;font-size:12px;line-height:18px;",
   "  color:var(--dsw-alias-label-secondary,inherit);overflow-wrap:anywhere}",
+  ".dsh-lock-hint{margin:10px 0 0;padding:8px 10px;border-radius:var(--dsw-radius-md,10px);",
+  "  background:var(--dsw-alias-bg-layer-1,rgba(127,127,127,.08));font-size:12px;line-height:18px;",
+  "  text-align:left;color:var(--dsw-alias-label-secondary,inherit)}",
+  ".dsh-lock-overlay-partial{border-radius:0}",
   ".dsh-lock-form{margin:20px 0 0;display:flex;flex-direction:column;gap:10px}",
   ".dsh-lock-input{width:100%;height:40px;padding:0 12px;font-size:14px;line-height:22px;",
   "  color:var(--dsw-alias-label-primary,inherit);background:transparent;",
@@ -111,6 +115,66 @@ function lockOverlayUseStateLegacy(engine) {
 const lockOverlayUseEngineState =
   typeof React.useSyncExternalStore === "function" ? lockOverlayUseStateSync : lockOverlayUseStateLegacy;
 
+// Sidebar anchors are stable aria-labels (hashed class names change between
+// releases). The target-scoped lock must leave this whole left column usable.
+const LOCK_SIDEBAR_ANCHORS = ["会话", "全局面板", "账号菜单", "新建会话", "搜索会话", "添加工作区", "视图选项"];
+
+/**
+ * Right edge (CSS px) of the app sidebar. 0 when the sidebar cannot be found,
+ * in which case the caller falls back to covering the full window.
+ */
+function lockMeasureSidebarRight() {
+  try {
+    if (typeof document === "undefined") return 0;
+    const viewportHeight = window.innerHeight || 0;
+    let right = 0;
+    for (let index = 0; index < LOCK_SIDEBAR_ANCHORS.length; index += 1) {
+      const anchor = document.querySelector('[aria-label="' + LOCK_SIDEBAR_ANCHORS[index] + '"]');
+      if (!anchor) continue;
+      const rect = anchor.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) right = Math.max(right, rect.right);
+    }
+    // The account menu sits at the bottom of the sidebar: its tallest narrow
+    // left-aligned ancestor is the sidebar container itself.
+    const account = document.querySelector('[aria-label="账号菜单"]');
+    let node = account ? account.parentElement : null;
+    while (node && node !== document.body && node !== document.documentElement) {
+      const rect = node.getBoundingClientRect();
+      if (rect.height >= viewportHeight * 0.5 && rect.width > 0 && rect.width <= 460 && rect.left <= 80) {
+        right = Math.max(right, rect.right);
+        break;
+      }
+      node = node.parentElement;
+    }
+    return right > 0 ? Math.round(right) : 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+/** True when a keyboard event belongs to the sidebar, which stays interactive. */
+function lockOverlayKeydownInSidebar(event) {
+  try {
+    if (typeof document === "undefined") return false;
+    const path = event && typeof event.composedPath === "function" ? event.composedPath() : [];
+    for (let index = 0; index < path.length; index += 1) {
+      const node = path[index];
+      if (!node || typeof node.getAttribute !== "function") continue;
+      const label = node.getAttribute("aria-label");
+      if (label && LOCK_SIDEBAR_ANCHORS.indexOf(label) !== -1) return true;
+    }
+    const right = lockMeasureSidebarRight();
+    const active = document.activeElement;
+    if (right > 0 && active && typeof active.getBoundingClientRect === "function") {
+      const rect = active.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= right + 2) return true;
+    }
+    return false;
+  } catch (error) {
+    return false;
+  }
+}
+
 function lockOverlayEventHits(event, root) {
   if (!root) return false;
   try {
@@ -137,6 +201,9 @@ function LockOverlayView(props) {
   const hideContent = lockBool(settings.hideContentWhileLocked, false);
   const locked = !!(state && state.locked === true && state.remoteBypass !== true);
   const scope = state ? state.scope : null;
+  // Global locks cover the whole window; workspace/session locks only cover the
+  // content column so the sidebar keeps letting the user switch away.
+  const partial = !!(locked && scope === "target");
   const reason = state ? state.reason : null;
   const targetId = state ? state.targetId : null;
 
@@ -282,7 +349,9 @@ function LockOverlayView(props) {
     try {
       const html = document.documentElement;
       const body = document.body;
-      if (!locked) {
+      // A target-scoped lock only covers the content column: the sidebar keeps
+      // its blur-free, interactive state.
+      if (!locked || partial) {
         if (html) {
           html.classList.remove("dsh-lock-locked");
           html.classList.remove("dsh-lock-hide");
@@ -321,7 +390,54 @@ function LockOverlayView(props) {
     } catch (error) {
       return undefined;
     }
-  }, [locked, blurRadius, hideContent]);
+  }, [locked, partial, blurRadius, hideContent]);
+
+  // Target-scoped lock: confine the portal to the content column and track
+  // sidebar resizes (window resize, collapsed sidebar, layout changes).
+  React.useEffect(function () {
+    const element = typeof document !== "undefined" ? document.getElementById("dsh-lock-overlay-root") : null;
+    if (!element) return undefined;
+    function clearBox() {
+      try {
+        element.style.left = "";
+        element.style.top = "";
+        element.style.right = "";
+        element.style.bottom = "";
+        element.style.width = "";
+        element.style.height = "";
+      } catch (error) {
+        /* ignore */
+      }
+    }
+    if (!locked || !partial) {
+      clearBox();
+      return undefined;
+    }
+    function applyBox() {
+      try {
+        const width = window.innerWidth || 0;
+        const height = window.innerHeight || 0;
+        const sidebarRight = lockMeasureSidebarRight();
+        const contentLeft = sidebarRight > 0 && width - sidebarRight >= 240 ? sidebarRight : 0;
+        element.style.left = contentLeft + "px";
+        element.style.top = "0px";
+        element.style.right = "auto";
+        element.style.bottom = "auto";
+        element.style.width = Math.max(0, width - contentLeft) + "px";
+        element.style.height = height + "px";
+      } catch (error) {
+        /* ignore */
+      }
+    }
+    applyBox();
+    const timer = window.setInterval(applyBox, 400);
+    window.addEventListener("resize", applyBox);
+    return function () {
+      window.clearInterval(timer);
+      window.removeEventListener("resize", applyBox);
+      clearBox();
+    };
+  }, [locked, partial]);
 
   React.useEffect(function () {
     if (!locked) return undefined;
@@ -329,6 +445,7 @@ function LockOverlayView(props) {
       try {
         const root = document.getElementById("dsh-lock-overlay-root");
         if (lockOverlayEventHits(event, root)) return;
+        if (partial && lockOverlayKeydownInSidebar(event)) return;
         if (event && typeof event.stopPropagation === "function") event.stopPropagation();
         if (event && (event.key === "Enter" || event.key === " " || event.key === "Spacebar")) {
           if (typeof event.preventDefault === "function") event.preventDefault();
@@ -349,7 +466,7 @@ function LockOverlayView(props) {
         // ignore
       }
     };
-  }, [locked]);
+  }, [locked, partial]);
 
   // Keep the permanently mounted portal out of the page while unlocked.
   React.useEffect(function () {
@@ -402,8 +519,9 @@ function LockOverlayView(props) {
   return h(
     "div",
     {
-      className: "dsh-lock-overlay",
+      className: "dsh-lock-overlay" + (partial ? " dsh-lock-overlay-partial" : ""),
       role: "dialog",
+      "aria-modal": partial ? "false" : "true",
       "aria-modal": "true",
       "aria-labelledby": "dsh-lock-title",
     },
@@ -427,6 +545,7 @@ function LockOverlayView(props) {
         h("h2", { className: "dsh-lock-title", id: "dsh-lock-title" }, lockI18nT("lockedTitle")),
         h("p", { className: "dsh-lock-reason" }, reasonText),
         targetLabel ? h("p", { className: "dsh-lock-target" }, lockI18nT("targetPrefix") + targetLabel) : null,
+        partial ? h("p", { className: "dsh-lock-hint" }, lockI18nT("lockedTargetHint")) : null,
         h(
           "form",
           { className: "dsh-lock-form", onSubmit: handleSubmit, noValidate: true },
