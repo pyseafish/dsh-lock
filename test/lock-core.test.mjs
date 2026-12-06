@@ -128,10 +128,13 @@ if (!hasCore) {
     assert.equal(eq("deadbeef", "deadbeef"), true);
     assert.equal(eq("deadbeef", "deadbeee"), false);
     assert.equal(eq("deadbeef", "deadbee"), false, "different lengths compare unequal without throwing");
-    // The contract does not pin down the empty-vs-empty case; only require that
-    // empty input is handled defensively without throwing (lock-core returns false).
-    assert.equal(typeof eq("", ""), "boolean", "empty input must compare defensively");
-    assert.equal(typeof eq(null, "deadbeef"), "boolean");
+    // Final contract (lock-core.js timingSafeEqualHex): equal empty strings are
+    // equal; non-string and empty-vs-non-empty inputs compare defensively.
+    assert.equal(eq("", ""), true, "equal empty strings compare equal");
+    assert.equal(eq("", "00"), false);
+    assert.equal(eq(null, "deadbeef"), false);
+    assert.equal(eq(undefined, undefined), false);
+    assert.equal(eq("DEADBEEF", " deadbeef "), true, "compare is case-insensitive and trims whitespace");
   });
 
   test("parseTimeToMinutes parses strict HH:MM and rejects garbage", () => {

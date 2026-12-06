@@ -23,6 +23,23 @@ const LOCK_ENGINE_CORE = (function () {
   }
 })();
 
+/** Reads the first id from a path-style route segment, e.g. "#/session/<id>". */
+function lockEngineReadPathId(text, segments) {
+  if (typeof text !== "string" || text.length === 0) return "";
+  for (let index = 0; index < segments.length; index += 1) {
+    const pattern = new RegExp("(?:^|[/#?&=])" + segments[index] + "/([A-Za-z0-9._~%-]+)");
+    const match = pattern.exec(text);
+    if (match && match[1]) {
+      try {
+        return decodeURIComponent(match[1]);
+      } catch (error) {
+        return match[1];
+      }
+    }
+  }
+  return "";
+}
+
 /** Reads the first present query/hash parameter from a URL-ish string. */
 function lockEngineReadParam(text, names) {
   if (typeof text !== "string" || text.length === 0) return "";
@@ -63,6 +80,7 @@ class LockEngine {
     this._lockedTargetKey = null;
     this._unlockedTargetKeys = new Set();
     this._scheduleWasInside = false;
+    this._startupEvaluated = false;
     this._lockStateWrite = null;
     this._lockStateDirty = false;
     this._targetServices = { sessions: null, workspaces: null };
@@ -156,6 +174,7 @@ class LockEngine {
       this._bindWindow();
       this._attachServicesFromContext();
       this._evaluateStartup();
+      this._startupEvaluated = this._state.ready === true;
       this._startTimers();
       this._notify();
     } catch (error) {
@@ -549,6 +568,7 @@ class LockEngine {
       this._lockStateDirty = true;
       return;
     }
+    this._lockStateDirty = false;
     const core = LockEngine._core();
     let payload;
     try {
@@ -566,6 +586,9 @@ class LockEngine {
       return;
     }
     const self = this;
+    // Mark the write in flight BEFORE calling form.set: form.set notifies
+    // subscribers synchronously, and those callbacks may request another write.
+    this._lockStateWrite = true;
     const done = function () {
       self._lockStateWrite = null;
       if (self._lockStateDirty) self._writeLockState();
@@ -824,6 +847,10 @@ class LockEngine {
 
   _onFormChanged() {
     this._refreshFromForm();
+    if (this._startupEvaluated !== true && this._state.ready === true) {
+      this._startupEvaluated = true;
+      this._evaluateStartup();
+    }
     this._evaluateLocks();
     this._notify();
   }
@@ -977,12 +1004,26 @@ class LockEngine {
     }
   }
 
+  /**
+   * Single source of truth for "which target is active right now".
+   * Remembers the key so that leaving a recently-unlocked target forgets the
+   * unlock (navigation away and back must re-lock it).
+   */
+  _resolveActiveTarget() {
+    const active = this.getActiveTarget();
+    const key = active ? this._targetKey(active.kind, active.id) : null;
+    if (this._activeTargetKey && this._activeTargetKey !== key) {
+      this._unlockedTargetKeys.delete(this._activeTargetKey);
+    }
+    this._activeTargetKey = key;
+    this._state.activeTarget = active;
+    return key;
+  }
+
   _evaluateTargetLock() {
     try {
       if (this._settings.enabled !== true || this._state.remoteBypass === true) return;
-      const active = this.getActiveTarget();
-      const key = active ? this._targetKey(active.kind, active.id) : null;
-      this._state.activeTarget = active;
+      const key = this._resolveActiveTarget();
       if (this._state.locked && this._state.scope === "target") {
         if (!key || !this._lockedTargetKey || !this._targets[this._lockedTargetKey]) this._applyUnlock();
         return;
@@ -1028,11 +1069,7 @@ class LockEngine {
 
   _onTargetsChanged() {
     try {
-      const active = this.getActiveTarget();
-      const key = active ? this._targetKey(active.kind, active.id) : null;
-      if (this._activeTargetKey && this._activeTargetKey !== key) this._unlockedTargetKeys.delete(this._activeTargetKey);
-      this._activeTargetKey = key;
-      this._state.activeTarget = active;
+      this._resolveActiveTarget();
       if (this._started) this._evaluateTargetLock();
       this._notify();
     } catch (error) {
@@ -1136,11 +1173,15 @@ class LockEngine {
       if (!location) return null;
       const text = [typeof location.hash === "string" ? location.hash : "", typeof location.search === "string" ? location.search : ""].join("&");
       if (!text) return null;
-      const sessionId = lockEngineReadParam(text, ["session", "sessionId", "session_id"]);
+      const sessionId =
+        lockEngineReadParam(text, ["session", "sessionId", "session_id"]) ||
+        lockEngineReadPathId(text, ["session", "sessions"]);
       if (sessionId && this._targets[this._targetKey("session", sessionId)]) {
         return { kind: "session", id: sessionId, label: sessionId };
       }
-      const workspaceId = lockEngineReadParam(text, ["workspace", "workspaceId", "workspace_id"]);
+      const workspaceId =
+        lockEngineReadParam(text, ["workspace", "workspaceId", "workspace_id"]) ||
+        lockEngineReadPathId(text, ["workspace", "workspaces"]);
       if (workspaceId && this._targets[this._targetKey("workspace", workspaceId)]) {
         return { kind: "workspace", id: workspaceId, label: workspaceId };
       }

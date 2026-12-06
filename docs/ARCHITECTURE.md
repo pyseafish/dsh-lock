@@ -131,6 +131,7 @@ State machine rules:
 * No password configured (global hash empty, no protected active target) => never lock, `locked` stays false.
 * `remoteBypass` true => never lock (requirement 3, the 'allowed' case).
 * Lock triggers: startup with globalLock+hash; idle timeout (autoLockMinutes > 0); entering the schedule window; `lockNow`; entering a protected workspace/session.
+* Startup timing: the startup lock is evaluated once the config form reports `status: "ready"`. When the snapshot arrives asynchronously after `start()` (it does in the web client), `_onFormChanged` runs the startup evaluation once via the `_startupEvaluated` flag; later config changes never re-trigger it, so unlocking does not immediately re-lock.
 * Idle timer: activity = pointerdown/pointermove (throttled)/keydown/wheel/touchstart on window, plus engine.onActivity(); checked every 5 s; when idle >= minutes*60000 lock (global if a global password exists, else the active protected target).
 * Schedule window: checked every 15 s; a lock happens on transition into the window (and at startup if already inside). Leaving the window does NOT auto-unlock; the user may stay unlocked until the next transition.
 * Target lock: when the active workspace/session becomes a protected target that is not in the in-memory unlocked set, lock with scope 'target'. When the user navigates away from that target it is removed from the unlocked set, so returning requires the password again.
@@ -167,7 +168,51 @@ On every `locked` change the engine writes `lockState` = JSON.stringify({ locked
 
 ### 4.5 Active workspace/session on the client
 
-(client-ui fills this in after investigating the client packages: exact service names, getters, and the subscription API. Until then the fallback in 4.1 applies.)
+Finding (client packages inspected in `app.asar`): the client UI exposes the session and
+workspace stores as two cordis services, `sessions` and `workspaces`. The plugin must not
+require them (the lock has to work before they exist), so `src/client/index.js` attaches
+them through a child fiber after startup:
+
+```js
+ctx.inject(["sessions", "workspaces"], (scope) => {
+  engine.attachTargetServices({
+    sessions: scope.get("sessions"),
+    workspaces: scope.get("workspaces"),
+  });
+  return () => engine.detachTargetServices();
+});
+```
+
+| service | getter | snapshot |
+| --- | --- | --- |
+| `sessions` | `ctx.sessions.list` | `{ phase: 'ready' \| ..., ids: string[], byId: { [sessionId]: row } }` |
+| `workspaces` | `ctx.workspaces.list` | `{ phase: 'ready' \| ..., workspaces: [{ workspaceId, sessionIds: string[], path, title?, createdAt? }], archivedSessionIds: string[] }` |
+
+* `list` is an observable snapshot: `list.getSnapshot()` returns the current value and
+  `list.subscribe(fn)` returns an unsubscribe function (the engine also accepts
+  `.dispose()`/`.unsubscribe()` on the returned handle). The engine subscribes to both
+  and re-resolves the active target on every emission.
+* Active session = the one retained by the main view:
+  `Object.values(snapshot.byId).find((row) => (row.retainedBy?.mainView ?? 0) > 0)?.id`.
+  Row fields: `id`, `cwd`, `blank`, optional `title`/`displayTitle`, `retainedBy.mainView`
+  (a positive number means the row is shown in the main view), optional `projectionValues`.
+* Owning workspace =
+  `snapshot.workspaces.find((w) => w.sessionIds.includes(sessionId))?.workspaceId`.
+  A session not listed by any workspace has no workspace target; `archivedSessionIds`
+  is ignored for target resolution.
+* Resolution precedence (implemented by `LockEngine.getActiveTarget()`): return `null`
+  unless both snapshots report `phase === 'ready'`; take the main-view session; if
+  `targets["session:<id>"]` exists return `{ kind: 'session', id, label }`; otherwise, if
+  its owning workspace has `targets["workspace:<id>"]`, return
+  `{ kind: 'workspace', id, label }` (workspace `title`, else `basename(path)`); else `null`.
+  Session targets therefore take precedence over workspace targets.
+* Degradation: the engine never throws from these getters. While the services are
+  missing (or their snapshots are not `'ready'`) it tries the location fallback —
+  query/hash parameters `session`/`sessionId`/`session_id` and
+  `workspace`/`workspaceId`/`workspace_id`, plus path-style `#/session/<id>` and
+  `#/workspace/<id>` — but only when that id matches a configured target; otherwise
+  `getActiveTarget()` returns `null` and per-workspace/session locking stays manual via
+  `lockNow()` (section 4.1).
 
 ## 5. Host half (lib/index.js)
 

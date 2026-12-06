@@ -1,6 +1,6 @@
 # dsh-lock — a password lock for DeepSeek Harness
 
-Put a password in front of [DeepSeek Harness](https://github.com/pyseafish): require a password when DSH opens, lock automatically when you step away, and protect individual workspaces or sessions. While locked, the app is blurred and the password never leaves your machine except as a salted hash.
+Put a password in front of DeepSeek Harness: require a password when DSH opens, lock automatically when you step away, and protect individual workspaces or sessions. While locked, the app is blurred, and passwords never leave your machine in plaintext — only salted hashes are stored locally.
 
 > This is a **screen lock**: it keeps other people from using an already-unlocked DSH session. It is **not disk encryption** and does not encrypt the profile directory. See [Security notes and limitations](#security-notes-and-limitations).
 
