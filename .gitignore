@@ -1,5 +1,7 @@
 node_modules/
 *.log
 tmp/
+tmp2/
+.verify/
 .DS_Store
 Thumbs.db

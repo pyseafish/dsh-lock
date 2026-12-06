@@ -145,9 +145,21 @@ Active target resolution (best effort, must never throw): prefer client services
 
 `function mountLockOverlay(engine)` returns an unmount function. It creates one container div appended to `document.body` (id `dsh-lock-overlay-root`), one `<style>` element (id `dsh-lock-styles`) with all plugin CSS, and one React root rendered from `engine` state via `engine.subscribe` + `useSyncExternalStore` (fallback: useEffect+useState).
 
-Behaviour: fixed inset 0, z-index 2147483000, background dim + `backdrop-filter: blur(blurRadius px)` (plus `-webkit-` prefix); when `hideContentWhileLocked`, an opaque `var(--dsw-color-bg)` layer instead. Centered card: lock icon (inline SVG), title ('DSH 已锁定' / 'DSH is locked'), subtitle with the reason and target label, password input (type=password, autofocus, Enter submits), unlock button, error text, a hint when no password is configured ('未设置密码，请在设置中配置' — but do not lock at all in that case), and (only when a global password exists and scope is target) nothing else. `pointer-events` on the overlay must block the app behind; when locked, capture-phase `keydown` listener stops events from reaching the app except within the overlay.
+Behaviour: fixed inset 0, z-index 2147483000, background dim + `backdrop-filter: blur(blurRadius px)` (plus `-webkit-` prefix); when `hideContentWhileLocked`, an opaque `var(--dsw-color-bg)` layer instead. Centered card: lock icon (inline SVG), title ('DSH 已锁定' / 'DSH is locked'), subtitle with the reason and target label, password input (type=password, autofocus, Enter submits), unlock button, error text, a hint when no password is configured ('未设置密码，请在设置中配置' — but do not lock at all in that case), and (only when a global password exists and scope is target) nothing else. While locked, the lock surface blocks the app behind and a capture-phase `keydown` listener stops events from reaching the app except within the overlay.
 
 While unlocked the container must render `null` (no DOM cost) but the React root may stay mounted.
+
+### 4.2.1 Hit-testing rule (do not regress)
+
+An earlier build shipped `#dsh-lock-overlay-root { position: fixed; inset: 0; z-index: 2147483000; pointer-events: auto; display: block }` while rendering `null` when unlocked. The result was a completely unresponsive DSH window that showed no mask: the empty, invisible, top-most layer swallowed every pointer event in the app. Discovered from a user report; the old E2E suite missed it because it clicked through `element.click()`, which bypasses hit testing.
+
+Rules now enforced by `test/overlay-hit-test.test.mjs`:
+
+1. `#dsh-lock-overlay-root` is `pointer-events: none` and `display: none` + `aria-hidden="true"` until a lock is active (`mountLockOverlay` creates it hidden; a `useEffect` in `LockOverlayView` toggles `display`/`aria-hidden` from `locked`).
+2. Only the real lock surface captures input: `.dsh-lock-overlay { position: absolute; inset: 0; pointer-events: auto }`. `pointer-events` is inherited, so `auto` on this wrapper re-enables the whole locked dialog without touching the root.
+3. Never set `pointer-events: auto` (or a non-`none` `display` while unlocked) on the portal root.
+
+Verification must use real input (`Input.dispatchMouseEvent` over CDP), not `element.click()`, otherwise this class of bug is invisible to tests.
 
 ### 4.3 Settings page (src/client/settings-page.js)
 
@@ -240,9 +252,10 @@ Remote policy matrix (document in README):
 
 * `node scripts/build-client.mjs` -> regenerates `lib/client.js`; must end with a `node --check`-style syntax validation and a size report.
 * `node scripts/check.mjs` -> asserts the bundle registers id `dsh-lock`, exports apply/inject, contains no `import` statements, no `console.log`, no `TODO`.
-* `node --test test/` -> unit tests for lock-core (hash/verify, time-window math incl. wrap-around, target parsing, lockState JSON) and static bundle checks.
+* `node --test` -> 32 tests: lock-core (hash/verify, time-window math incl. wrap-around, target parsing, lockState JSON), engine startup timing, overlay hit-testing rules, static bundle checks. (`node --test test/` fails on Node 24 — keep the bare form.)
 * Host smoke test: create a scratch profile, install the plugin bundle, then `dsh --profile <name> --dump-config` must print the `dsh-lock` entry without errors. Boot `dsh web` on a spare port for a runtime check when practical.
 * Manual UI check: install in the desktop profile with `scripts/install-profile.ps1 -Restart`, then confirm the Settings > 密码锁 page renders and the overlay locks/unlocks.
+* End-to-end UI check (used for the 0.1.1 fixes): scratch profile (`dsh --profile locktest --from-default-profile web --dump-config`), install the plugin, boot `dsh --profile locktest --no-open --port 9412` and open the printed token URL in headless Chrome with `--remote-debugging-port`. Drive it over CDP with real mouse events: dismiss the preview dialog, open the account menu, Settings > 密码锁, type a password into both fields and click `设置密码`, enable `启动时要求输入全局密码`, click `立即锁定`, assert `#dsh-lock-overlay-root` gets `display: block`, `.dsh-lock-overlay` has `pointer-events: auto` and `backdrop-filter: blur(18px)`, enter a wrong password (error text with attempts left) then the right one, assert the overlay unmounts and clicks reach the app again; finally reload and assert the startup lock appears. The persisted values show up in the scratch profile's `cordis.patch.yml`.
 
 ## 8. Conventions
 
